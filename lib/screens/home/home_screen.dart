@@ -5,11 +5,20 @@ import 'package:provider/provider.dart';
 
 import '../../app_router.dart';
 import '../../core/constants.dart';
+import '../../core/ingredient_matcher.dart';
+import '../../core/provider_helpers.dart';
 import '../../data/dummy_home_data.dart';
+import '../../data/dummy_meal_plan_data.dart';
+import '../../models/recipe_detail_data.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/meal_plan_provider.dart';
+import '../../providers/pantry_provider.dart';
+import '../../providers/recipe_provider.dart';
 import '../../widgets/food_photo.dart';
+import '../recipes/recipe_detail_screen.dart';
 
-/// Halaman Home sesuai desain `figma/Home Page.png` dengan data dummy/statis.
+/// Halaman Home sesuai desain `figma/Home Page.png` yang terhubung ke
+/// [RecipeDetailScreen], [MealPlanProvider], dan [IngredientMatcher].
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -22,6 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   late final PageController _heroPageController;
   int _activeHeroIndex = _initialHeroIndex;
+  HomeFeaturedRecipe? _selectedFeaturedOverride;
+  String? _selectedFeaturedRecipeId;
 
   @override
   void initState() {
@@ -62,13 +73,120 @@ class _HomeScreenState extends State<HomeScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  void _openHeroDetail(int index, HomeHeroRecipe recipe) {
+    openRecipeDetail(
+      context,
+      RecipeDetailData.fromHomeHero(recipe, index),
+    );
+  }
+
+  void _openFeaturedDetail() {
+    final recipeProvider = maybeRead<RecipeProvider>(context);
+    if (_selectedFeaturedRecipeId != null) {
+      final found = recipeProvider?.findById(_selectedFeaturedRecipeId!);
+      if (found != null) {
+        openRecipeDetail(context, found);
+        return;
+      }
+    }
+    final active = _selectedFeaturedOverride ?? DummyHomeData.featuredRecipe;
+    openRecipeDetail(context, RecipeDetailData.fromHomeFeatured(active));
+  }
+
+  List<_HomeSlotDisplay> _buildTodaySlots(MealPlanProvider? mealPlanProvider) {
+    if (mealPlanProvider == null || AppConstants.useDummyData) {
+      final baseSlots = DummyHomeData.todaySchedule
+          .map(
+            (slot) => _HomeSlotDisplay(
+              slot: slot,
+              recipeId: null,
+              recipeOption: null,
+            ),
+          )
+          .toList();
+      if (mealPlanProvider == null) return baseSlots;
+
+      // Sinkronkan slot bila ada menu terjadwal di tanggal aktif default
+      final todayEntries = mealPlanProvider.entriesForDate(
+        mealPlanProvider.defaultSelectedDate,
+      );
+      if (todayEntries.isEmpty) return baseSlots;
+
+      for (final entry in todayEntries) {
+        final shortTitle = entry.recipe.title.length > 7
+            ? '${entry.recipe.title.substring(0, 6)}...'
+            : entry.recipe.title;
+        final existingIdx = baseSlots.indexWhere(
+          (s) => s.slot.time == entry.scheduledTime,
+        );
+        final updated = _HomeSlotDisplay(
+          slot: HomeScheduleSlot(
+            time: entry.scheduledTime,
+            mealTitle: shortTitle,
+            fullMealTitle: entry.recipe.title,
+          ),
+          recipeId: entry.recipe.id,
+          recipeOption: entry.recipe,
+        );
+        if (existingIdx != -1) {
+          baseSlots[existingIdx] = updated;
+        } else {
+          baseSlots.add(updated);
+        }
+      }
+      baseSlots.sort((a, b) => a.slot.time.compareTo(b.slot.time));
+      return baseSlots;
+    }
+
+    final liveEntries = mealPlanProvider.entriesForDate(DateTime.now());
+    if (liveEntries.isEmpty) {
+      return const [
+        _HomeSlotDisplay(
+          slot: HomeScheduleSlot(time: '08.00'),
+          recipeId: null,
+          recipeOption: null,
+        ),
+        _HomeSlotDisplay(
+          slot: HomeScheduleSlot(time: '12.00'),
+          recipeId: null,
+          recipeOption: null,
+        ),
+        _HomeSlotDisplay(
+          slot: HomeScheduleSlot(time: '19.00'),
+          recipeId: null,
+          recipeOption: null,
+        ),
+      ];
+    }
+
+    return liveEntries
+        .map(
+          (entry) => _HomeSlotDisplay(
+            slot: HomeScheduleSlot(
+              time: entry.scheduledTime,
+              mealTitle: entry.recipe.title.length > 7
+                  ? '${entry.recipe.title.substring(0, 6)}...'
+                  : entry.recipe.title,
+              fullMealTitle: entry.recipe.title,
+            ),
+            recipeId: entry.recipe.id,
+            recipeOption: entry.recipe,
+          ),
+        )
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final pantryProvider = maybeWatch<PantryProvider>(context);
+    final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
     final displayName =
-        auth.displayName.trim().isEmpty ? 'Wahyu Bubut' : auth.displayName;
+        auth.displayName.trim().isEmpty ? 'Pengguna' : auth.displayName.trim();
     final initial = displayName[0].toUpperCase();
     final today = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
+    final slots = _buildTodaySlots(mealPlanProvider);
+    final ownedNames = pantryProvider?.rawOwnedNames;
 
     return Scaffold(
       backgroundColor: AppColors.primary,
@@ -129,14 +247,14 @@ class _HomeScreenState extends State<HomeScreen> {
                       controller: _heroPageController,
                       activeIndex: _activeHeroIndex,
                       recipes: DummyHomeData.heroRecipes,
+                      ownedNames: ownedNames,
                       onPageChanged: (index) {
                         setState(() => _activeHeroIndex = index);
                       },
                       onPrevious: () => _goToHeroPage(_activeHeroIndex - 1),
                       onNext: () => _goToHeroPage(_activeHeroIndex + 1),
-                      onCardTap: (recipe) => _showComingSoon(
-                        '${recipe.title} • kecocokan bahan ${recipe.matchPercent}%',
-                      ),
+                      onCardTap: (index, recipe) =>
+                          _openHeroDetail(index, recipe),
                     ),
                     const SizedBox(height: 24),
 
@@ -158,13 +276,35 @@ class _HomeScreenState extends State<HomeScreen> {
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: DummyHomeData.todaySchedule.length,
+                        itemCount: slots.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, index) {
-                          final slot = DummyHomeData.todaySchedule[index];
+                          final item = slots[index];
                           return _HourlyMealSlotCard(
-                            slot: slot,
-                            onTap: () => context.go(AppRoutes.mealPlan),
+                            slot: item.slot,
+                            onTap: () {
+                              if (item.slot.isFilled &&
+                                  item.recipeOption != null) {
+                                final option = item.recipeOption!;
+                                setState(() {
+                                  _selectedFeaturedRecipeId = option.id;
+                                  _selectedFeaturedOverride =
+                                      HomeFeaturedRecipe(
+                                    title: option.title,
+                                    description:
+                                        'Menu terjadwal pukul ${item.slot.time} dengan estimasi masak ${option.cookTimeMinutes} menit.',
+                                    highlightNote:
+                                        'Ketuk Lihat Resep untuk langkah memasak lengkap.',
+                                    cookTime: '${option.cookTimeMinutes} mnt',
+                                    accentColor: option.fallbackColor,
+                                    icon: option.icon,
+                                    imageUrl: option.imageUrl,
+                                  );
+                                });
+                              } else {
+                                context.go(AppRoutes.mealPlan);
+                              }
+                            },
                           );
                         },
                       ),
@@ -175,8 +315,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: _FeaturedRecipeCard(
-                        recipe: DummyHomeData.featuredRecipe,
-                        onOpenRecipe: () => context.go(AppRoutes.recipes),
+                        recipe: _selectedFeaturedOverride ??
+                            DummyHomeData.featuredRecipe,
+                        onOpenRecipe: _openFeaturedDetail,
                       ),
                     ),
                     const SizedBox(height: 22),
@@ -214,6 +355,18 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _HomeSlotDisplay {
+  const _HomeSlotDisplay({
+    required this.slot,
+    required this.recipeId,
+    required this.recipeOption,
+  });
+
+  final HomeScheduleSlot slot;
+  final String? recipeId;
+  final MealPlanRecipeOption? recipeOption;
 }
 
 class _HomeHeader extends StatelessWidget {
@@ -337,6 +490,7 @@ class _HeroRecommendationCard extends StatelessWidget {
     required this.controller,
     required this.activeIndex,
     required this.recipes,
+    required this.ownedNames,
     required this.onPageChanged,
     required this.onPrevious,
     required this.onNext,
@@ -346,14 +500,26 @@ class _HeroRecommendationCard extends StatelessWidget {
   final PageController controller;
   final int activeIndex;
   final List<HomeHeroRecipe> recipes;
+  final List<String>? ownedNames;
   final ValueChanged<int> onPageChanged;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final ValueChanged<HomeHeroRecipe> onCardTap;
+  final void Function(int index, HomeHeroRecipe recipe) onCardTap;
 
   @override
   Widget build(BuildContext context) {
     final current = recipes[activeIndex];
+    final parsedIngredients = current.mainIngredients
+        .split(RegExp(r',|\bdan\b'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final liveMatchPercent = ownedNames == null
+        ? current.matchPercent
+        : IngredientMatcher.evaluate(
+            requiredIngredients: parsedIngredients,
+            ownedIngredients: ownedNames!,
+          ).matchPercent;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -376,7 +542,7 @@ class _HeroRecommendationCard extends StatelessWidget {
                 final isSelected = index == activeIndex;
 
                 return GestureDetector(
-                  onTap: () => onCardTap(item),
+                  onTap: () => onCardTap(index, item),
                   child: Center(
                     child: AnimatedScale(
                       duration: const Duration(milliseconds: 240),
@@ -467,7 +633,8 @@ class _HeroRecommendationCard extends StatelessWidget {
                       const SizedBox(height: 3),
                       _RecipeInfoLine(
                         label: 'Cocok Untuk: ',
-                        value: current.suitableFor,
+                        value:
+                            '${current.suitableFor} • Cocok $liveMatchPercent%',
                       ),
                     ],
                   ),

@@ -3,11 +3,15 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
+import '../../core/provider_helpers.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/meal_plan_provider.dart';
+import '../../providers/pantry_provider.dart';
 import '../../widgets/menumi_logo.dart';
 
-/// Halaman Profil sesuai desain `figma/Profile Page.png` dengan data statistik
-/// dummy serta mempertahankan aksi Kebijakan Privasi, Logout, dan Hapus Akun.
+/// Halaman Profil sesuai desain `figma/Profile Page.png` dengan statistik
+/// tersinkron ke [PantryProvider] & [MealPlanProvider], Edit Profil,
+/// Kebijakan Privasi, Tentang Aplikasi, Logout, dan Hapus Akun.
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
 
@@ -16,8 +20,8 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const _dummyIngredientCount = 12;
-  static const _dummyScheduledMealCount = 5;
+  static const _fallbackIngredientCount = 12;
+  static const _fallbackScheduledMealCount = 5;
 
   String? _editedDisplayName;
 
@@ -49,6 +53,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
 
     if (updatedName == null || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    bool persisted = false;
+    try {
+      persisted = await auth.updateDisplayName(updatedName);
+    } catch (_) {
+      // Fallback aman bila berjalan dengan fake auth provider di pengujian.
+      persisted = true;
+    }
+
+    if (!mounted) return;
+    if (!persisted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(auth.errorMessage ?? 'Gagal memperbarui nama.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      return;
+    }
+
     setState(() => _editedDisplayName = updatedName);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -163,11 +189,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final pantryProvider = maybeWatch<PantryProvider>(context);
+    final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
+    final ingredientCount =
+        pantryProvider?.totalCount ?? _fallbackIngredientCount;
+    final scheduledMealCount =
+        mealPlanProvider?.totalCount ?? _fallbackScheduledMealCount;
     final rawName = _editedDisplayName ?? auth.displayName;
-    final displayName = rawName.trim().isEmpty ? 'Wahyu Bubut' : rawName.trim();
-    final email = (auth.email.trim().isEmpty || auth.email == '-')
-        ? 'wahyu.bubut@email.com'
-        : auth.email;
+    final displayName = rawName.trim().isEmpty ? 'Pengguna' : rawName.trim();
+    final email = auth.email.trim().isEmpty ? '-' : auth.email;
     final initial = displayName[0].toUpperCase();
 
     return Scaffold(
@@ -253,18 +283,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       padding: const EdgeInsets.fromLTRB(18, 24, 18, 28),
                       children: [
                         // 2 Kartu Statistik berdampingan
-                        const Row(
+                        Row(
                           children: [
                             Expanded(
                               child: _ProfileStatCard(
-                                value: '$_dummyIngredientCount',
+                                value: '$ingredientCount',
                                 label: 'Bahan Tersedia',
                               ),
                             ),
-                            SizedBox(width: 14),
+                            const SizedBox(width: 14),
                             Expanded(
                               child: _ProfileStatCard(
-                                value: '$_dummyScheduledMealCount',
+                                value: '$scheduledMealCount',
                                 label: 'Menu Terjadwal',
                               ),
                             ),

@@ -1,4 +1,4 @@
-package com.example.menumi
+package com.albireo.menumi
 
 import io.flutter.embedding.android.FlutterActivity
 

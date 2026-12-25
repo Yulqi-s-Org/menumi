@@ -1,12 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/ingredient_matcher.dart';
+import '../../core/provider_helpers.dart';
 import '../../data/dummy_ingredients_data.dart';
+import '../../models/recipe_detail_data.dart';
+import '../../providers/pantry_provider.dart';
 import '../../widgets/food_photo.dart';
 import '../../widgets/ingredient_form_sheet.dart';
+import '../recipes/recipe_detail_screen.dart';
 
-/// Halaman Bahan Saya / Insert Bahan sesuai desain `figma/Insert Bahan Page.png`
-/// menggunakan state lokal/dummy (CRUD lokal + rekomendasi ringkas).
+/// Halaman Bahan Saya / Insert Bahan sesuai desain `figma/Insert Bahan Page.png`.
+/// Menggunakan [PantryProvider] bila tersedia (terhubung ke tab lain & siap live Supabase),
+/// serta memakai pencocokan pintar [IngredientMatcher].
 class IngredientsScreen extends StatefulWidget {
   const IngredientsScreen({super.key});
 
@@ -18,7 +24,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
   static const _collapsedLimit = 5;
 
   final _searchController = TextEditingController();
-  late List<DummyIngredientItem> _items;
+  late List<DummyIngredientItem> _localItems;
   String _query = '';
   String _selectedCategory = 'Semua';
   bool _isExpanded = false;
@@ -26,7 +32,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
   @override
   void initState() {
     super.initState();
-    _items = List<DummyIngredientItem>.from(
+    _localItems = List<DummyIngredientItem>.from(
       DummyIngredientsData.initialItems(),
     );
   }
@@ -37,9 +43,12 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
     super.dispose();
   }
 
-  List<DummyIngredientItem> get _filteredItems {
+  List<DummyIngredientItem> _currentItems(PantryProvider? provider) =>
+      provider?.items ?? _localItems;
+
+  List<DummyIngredientItem> _filterItems(List<DummyIngredientItem> items) {
     final normalized = _query.trim().toLowerCase();
-    return _items.where((item) {
+    return items.where((item) {
       if (_selectedCategory != 'Semua' && item.category != _selectedCategory) {
         return false;
       }
@@ -53,26 +62,25 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
     }).toList();
   }
 
-  Set<String> get _ownedIngredientNames =>
-      _items.map((e) => e.name.trim().toLowerCase()).toSet();
-
-  List<_CookableMatch> get _cookableMatches {
-    final owned = _ownedIngredientNames;
+  List<_CookableMatch> _computeCookableMatches(
+    List<DummyIngredientItem> items,
+  ) {
+    final ownedNames = items.map((e) => e.name).toList();
     final matches = DummyIngredientsData.cookableRecipes.map((recipe) {
-      final missing = recipe.requiredIngredients
-          .where((req) => !owned.contains(req.trim().toLowerCase()))
-          .toList();
-      final total = recipe.requiredIngredients.length;
-      final score = total == 0
-          ? 0
-          : (((total - missing.length) / total) * 100).round();
-      return _CookableMatch(recipe: recipe, matchPercent: score, missing: missing);
+      final summary = IngredientMatcher.evaluate(
+        requiredIngredients: recipe.requiredIngredients,
+        ownedIngredients: ownedNames,
+      );
+      return _CookableMatch(recipe: recipe, summary: summary);
     }).toList();
 
     matches.sort((a, b) {
-      final byScore = b.matchPercent.compareTo(a.matchPercent);
+      final byScore =
+          b.summary.matchPercent.compareTo(a.summary.matchPercent);
       if (byScore != 0) return byScore;
-      return a.missing.length.compareTo(b.missing.length);
+      return a.summary.missingIngredients.length.compareTo(
+        b.summary.missingIngredients.length,
+      );
     });
     return matches;
   }
@@ -92,17 +100,38 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
 
     if (result == null || !mounted) return;
 
-    setState(() {
-      if (editingItem == null) {
-        _items.insert(0, result);
-      } else {
-        final idx = _items.indexWhere((i) => i.id == editingItem.id);
-        if (idx != -1) {
-          _items[idx] = result;
+    final provider = maybeRead<PantryProvider>(context);
+    try {
+      if (provider != null) {
+        if (editingItem == null) {
+          await provider.addItem(result);
+        } else {
+          await provider.updateItem(result);
         }
+      } else {
+        setState(() {
+          if (editingItem == null) {
+            _localItems.insert(0, result);
+          } else {
+            final idx = _localItems.indexWhere((i) => i.id == editingItem.id);
+            if (idx != -1) {
+              _localItems[idx] = result;
+            }
+          }
+        });
       }
-    });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal menyimpan bahan. Coba lagi.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -116,14 +145,34 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       );
   }
 
-  void _deleteItem(DummyIngredientItem item) {
-    final removedIndex = _items.indexWhere((i) => i.id == item.id);
-    if (removedIndex == -1) return;
+  Future<void> _deleteItem(DummyIngredientItem item) async {
+    final provider = maybeRead<PantryProvider>(context);
+    int removedIndex = -1;
 
-    setState(() {
-      _items.removeAt(removedIndex);
-    });
+    if (provider != null) {
+      try {
+        final removed = await provider.deleteItem(item.id);
+        if (removed == null) return;
+        removedIndex = removed.index;
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Gagal menghapus bahan. Coba lagi.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+    } else {
+      removedIndex = _localItems.indexWhere((i) => i.id == item.id);
+      if (removedIndex == -1) return;
+      setState(() {
+        _localItems.removeAt(removedIndex);
+      });
+    }
 
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -134,173 +183,38 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
             textColor: AppColors.blush,
             onPressed: () {
               if (!mounted) return;
-              setState(() {
-                final targetIdx = removedIndex.clamp(0, _items.length);
-                _items.insert(targetIdx, item);
-              });
+              if (provider != null) {
+                provider.restoreItem(removedIndex, item);
+              } else {
+                setState(() {
+                  final targetIdx = removedIndex.clamp(0, _localItems.length);
+                  _localItems.insert(targetIdx, item);
+                });
+              }
             },
           ),
         ),
       );
   }
 
-  void _openRecipePreview(_CookableMatch match) {
-    final owned = _ownedIngredientNames;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radiusXL),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 48,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.accent.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(99),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    FoodPhotoCircle(
-                      size: 64,
-                      imageUrl: match.recipe.imageUrl,
-                      fallbackColor: match.recipe.fallbackColor,
-                      fallbackIcon: match.recipe.icon,
-                      ringColor: AppColors.primary,
-                      ringWidth: 2,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            match.recipe.title,
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Cocok ${match.matchPercent}% • ${match.recipe.cookTimeMinutes} mnt',
-                            style: const TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  match.recipe.description,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13.5,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppColors.blush,
-                    borderRadius: BorderRadius.circular(AppSizes.radius),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Status Bahan Resep',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      for (final ing in match.recipe.requiredIngredients)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                owned.contains(ing.trim().toLowerCase())
-                                    ? Icons.check_circle_rounded
-                                    : Icons.radio_button_unchecked_rounded,
-                                size: 16,
-                                color: owned.contains(ing.trim().toLowerCase())
-                                    ? AppColors.primary
-                                    : AppColors.textSecondary,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  ing,
-                                  style: TextStyle(
-                                    color:
-                                        owned.contains(ing.trim().toLowerCase())
-                                            ? AppColors.textPrimary
-                                            : AppColors.textSecondary,
-                                    fontSize: 13,
-                                    fontWeight:
-                                        owned.contains(ing.trim().toLowerCase())
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('Tutup'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+  void _openRecipeDetail(_CookableMatch match) {
+    openRecipeDetail(
+      context,
+      RecipeDetailData.fromCookable(match.recipe),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredItems;
+    final pantryProvider = maybeWatch<PantryProvider>(context);
+    final items = _currentItems(pantryProvider);
+    final filtered = _filterItems(items);
     final hasMore = filtered.length > _collapsedLimit;
     final visibleItems = (!_isExpanded && hasMore)
         ? filtered.take(_collapsedLimit).toList()
         : filtered;
     final remainingCount = filtered.length - _collapsedLimit;
-    final recommendations = _cookableMatches;
+    final recommendations = _computeCookableMatches(items);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -351,7 +265,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Total ${_items.length} bahan tersedia',
+                      'Total ${items.length} bahan tersedia',
                       style: TextStyle(
                         color: AppColors.blush.withValues(alpha: 0.95),
                         fontSize: 13.5,
@@ -366,172 +280,219 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
 
           // Konten scrollable
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 96),
-              children: [
-                // Search Bar
-                _IngredientsSearchBar(
-                  controller: _searchController,
-                  hasQuery: _query.isNotEmpty,
-                  onChanged: (value) => setState(() => _query = value),
-                  onClear: () {
-                    _searchController.clear();
-                    setState(() => _query = '');
-                  },
-                ),
-                const SizedBox(height: 12),
-
-                // Chip Filter Kategori
-                SizedBox(
-                  height: 36,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: DummyIngredientsData.categories.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final category = DummyIngredientsData.categories[index];
-                      final isSelected = category == _selectedCategory;
-                      return Material(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.chipDark,
-                        borderRadius: BorderRadius.circular(7),
-                        child: InkWell(
-                          onTap: () {
-                            setState(() {
-                              _selectedCategory = category;
-                              _isExpanded = false;
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(7),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
+            child: RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () async => pantryProvider?.load(),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 96),
+                children: [
+                  if (pantryProvider?.isLoading == true && items.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 48),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (pantryProvider?.errorMessage != null &&
+                      items.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: AppColors.blush,
+                        borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.wifi_off_rounded,
+                            size: 40,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            pantryProvider!.errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13,
                             ),
-                            child: Center(
-                              child: Text(
-                                category,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
+                          ),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: () => pantryProvider.load(),
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    )
+                  else ...[
+                    // Search Bar
+                    _IngredientsSearchBar(
+                      controller: _searchController,
+                      hasQuery: _query.isNotEmpty,
+                      onChanged: (value) => setState(() => _query = value),
+                      onClear: () {
+                        _searchController.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Chip Filter Kategori
+                    SizedBox(
+                      height: 36,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: DummyIngredientsData.categories.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (context, index) {
+                          final category =
+                              DummyIngredientsData.categories[index];
+                          final isSelected = category == _selectedCategory;
+                          return Material(
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.chipDark,
+                            borderRadius: BorderRadius.circular(7),
+                            child: InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _selectedCategory = category;
+                                  _isExpanded = false;
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(7),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    category,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Daftar Bahan atau Empty State Filter
-                if (visibleItems.isEmpty)
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: AppColors.blush,
-                      borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                          );
+                        },
+                      ),
                     ),
-                    child: Column(
-                      children: [
-                        const Icon(
-                          Icons.kitchen_outlined,
-                          size: 40,
-                          color: AppColors.primary,
+                    const SizedBox(height: 16),
+
+                    // Daftar Bahan atau Empty State Filter
+                    if (visibleItems.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(20),
+                        decoration: BoxDecoration(
+                          color: AppColors.blush,
+                          borderRadius: BorderRadius.circular(AppSizes.radiusL),
                         ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Bahan tidak ditemukan',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.kitchen_outlined,
+                              size: 40,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(height: 8),
+                            const Text(
+                              'Bahan tidak ditemukan',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Coba ubah pencarian/kategori atau tambahkan bahan baru.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12.5,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _query = '';
+                                  _selectedCategory = 'Semua';
+                                });
+                              },
+                              child: const Text('Reset Filter'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Coba ubah pencarian/kategori atau tambahkan bahan baru.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: AppColors.textSecondary,
-                            fontSize: 12.5,
-                          ),
+                      )
+                    else ...[
+                      for (var i = 0; i < visibleItems.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        _IngredientItemCard(
+                          item: visibleItems[i],
+                          onEdit: () =>
+                              _openIngredientForm(editingItem: visibleItems[i]),
+                          onDelete: () => _deleteItem(visibleItems[i]),
                         ),
+                      ],
+
+                      // Tombol Expand / Collapse "Selengkapnya (X bahan lainnya)"
+                      if (hasMore) ...[
                         const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {
-                              _query = '';
-                              _selectedCategory = 'Semua';
-                            });
-                          },
-                          child: const Text('Reset Filter'),
+                        _ExpandIngredientsButton(
+                          isExpanded: _isExpanded,
+                          remainingCount: remainingCount,
+                          onTap: () =>
+                              setState(() => _isExpanded = !_isExpanded),
+                        ),
+                      ],
+                    ],
+
+                    const SizedBox(height: 24),
+
+                    // Section: Yang Anda Bisa Buat
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Yang Anda Bisa Buat',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 18.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          'Dari bahan di kulkas',
+                          style: TextStyle(
+                            color:
+                                AppColors.textSecondary.withValues(alpha: 0.9),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ],
                     ),
-                  )
-                else ...[
-                  for (var i = 0; i < visibleItems.length; i++) ...[
-                    if (i > 0) const SizedBox(height: 10),
-                    _IngredientItemCard(
-                      item: visibleItems[i],
-                      onEdit: () =>
-                          _openIngredientForm(editingItem: visibleItems[i]),
-                      onDelete: () => _deleteItem(visibleItems[i]),
-                    ),
-                  ],
-
-                  // Tombol Expand / Collapse "Selengkapnya (X bahan lainnya)"
-                  if (hasMore) ...[
                     const SizedBox(height: 12),
-                    _ExpandIngredientsButton(
-                      isExpanded: _isExpanded,
-                      remainingCount: remainingCount,
-                      onTap: () => setState(() => _isExpanded = !_isExpanded),
-                    ),
+                    for (var i = 0; i < recommendations.length; i++) ...[
+                      if (i > 0) const SizedBox(height: 10),
+                      _CookableRecipeCard(
+                        match: recommendations[i],
+                        onOpenRecipe: () =>
+                            _openRecipeDetail(recommendations[i]),
+                      ),
+                    ],
                   ],
                 ],
-
-                const SizedBox(height: 24),
-
-                // Section: Yang Anda Bisa Buat
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Yang Anda Bisa Buat',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 18.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      'Dari bahan di kulkas',
-                      style: TextStyle(
-                        color: AppColors.textSecondary.withValues(alpha: 0.9),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                for (var i = 0; i < recommendations.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  _CookableRecipeCard(
-                    match: recommendations[i],
-                    onOpenRecipe: () => _openRecipePreview(recommendations[i]),
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ],
@@ -543,13 +504,14 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
 class _CookableMatch {
   const _CookableMatch({
     required this.recipe,
-    required this.matchPercent,
-    required this.missing,
+    required this.summary,
   });
 
   final DummyCookableRecipe recipe;
-  final int matchPercent;
-  final List<String> missing;
+  final IngredientMatchSummary summary;
+
+  int get matchPercent => summary.matchPercent;
+  List<String> get missing => summary.missingIngredients;
 }
 
 class _IngredientsSearchBar extends StatelessWidget {

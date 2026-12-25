@@ -12,7 +12,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.menumi"
+    namespace = "com.albireo.menumi"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

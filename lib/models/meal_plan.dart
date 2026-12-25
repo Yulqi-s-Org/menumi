@@ -29,6 +29,7 @@ class MealPlan {
     required this.recipeId,
     required this.date,
     required this.mealType,
+    this.scheduledTime,
     this.recipe,
   });
 
@@ -37,6 +38,7 @@ class MealPlan {
   final String recipeId;
   final DateTime date;
   final MealType mealType;
+  final String? scheduledTime;
 
   /// Terisi bila di-query dengan `select('*, recipes(*)')`.
   final Recipe? recipe;
@@ -51,6 +53,7 @@ class MealPlan {
       recipeId: map['recipe_id'] as String,
       date: DateTime.parse(map['date'] as String),
       mealType: MealType.fromValue(map['meal_type'] as String),
+      scheduledTime: map['scheduled_time'] as String?,
       recipe: recipeMap == null ? null : Recipe.fromMap(recipeMap),
     );
   }
@@ -61,7 +64,28 @@ class MealPlan {
       'recipe_id': recipeId,
       'date': formatDbDate(date),
       'meal_type': mealType.value,
+      'scheduled_time': scheduledTime,
     };
+  }
+
+  MealPlan copyWith({
+    String? id,
+    String? userId,
+    String? recipeId,
+    DateTime? date,
+    MealType? mealType,
+    String? scheduledTime,
+    Recipe? recipe,
+  }) {
+    return MealPlan(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      recipeId: recipeId ?? this.recipeId,
+      date: date ?? this.date,
+      mealType: mealType ?? this.mealType,
+      scheduledTime: scheduledTime ?? this.scheduledTime,
+      recipe: recipe ?? this.recipe,
+    );
   }
 
   static String formatDbDate(DateTime date) => _dbDateFormat.format(date);

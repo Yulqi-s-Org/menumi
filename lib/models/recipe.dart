@@ -34,6 +34,9 @@ class Recipe {
     this.servings,
     this.steps = const [],
     this.ingredients = const [],
+    this.category,
+    this.tags = const [],
+    this.suitableMealTypes = const [],
   });
 
   final String id;
@@ -44,10 +47,15 @@ class Recipe {
   final int? servings;
   final List<String> steps;
   final List<RecipeIngredient> ingredients;
+  final String? category;
+  final List<String> tags;
+  final List<String> suitableMealTypes;
 
   factory Recipe.fromMap(Map<String, dynamic> map) {
     final rawIngredients = map['recipe_ingredients'] as List<dynamic>? ?? [];
     final rawSteps = map['steps'] as List<dynamic>? ?? [];
+    final rawTags = map['tags'] as List<dynamic>? ?? [];
+    final rawMealTypes = map['suitable_meal_types'] as List<dynamic>? ?? [];
 
     return Recipe(
       id: map['id'] as String,
@@ -60,6 +68,9 @@ class Recipe {
       ingredients: rawIngredients
           .map((e) => RecipeIngredient.fromMap(e as Map<String, dynamic>))
           .toList(),
+      category: map['category'] as String?,
+      tags: rawTags.map((e) => e as String).toList(),
+      suitableMealTypes: rawMealTypes.map((e) => e as String).toList(),
     );
   }
 

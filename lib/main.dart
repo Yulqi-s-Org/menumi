@@ -8,7 +8,13 @@ import 'app_router.dart';
 import 'core/constants.dart';
 import 'core/theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/meal_plan_provider.dart';
+import 'providers/pantry_provider.dart';
+import 'providers/recipe_provider.dart';
 import 'services/auth_service.dart';
+import 'services/meal_plan_service.dart';
+import 'services/pantry_service.dart';
+import 'services/recipe_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,15 +27,49 @@ Future<void> main() async {
     publishableKey: AppConstants.supabaseAnonKey,
   );
 
-  final authProvider = AuthProvider(AuthService(Supabase.instance.client));
+  final client = Supabase.instance.client;
+  final authProvider = AuthProvider(AuthService(client));
+  final pantryProvider = PantryProvider(
+    service: AppConstants.useDummyData ? null : PantryService(client),
+  );
+  final recipeProvider = RecipeProvider(
+    service: AppConstants.useDummyData ? null : RecipeService(client),
+  );
+  final mealPlanProvider = MealPlanProvider(
+    service: AppConstants.useDummyData ? null : MealPlanService(client),
+  );
 
-  runApp(MenumiApp(authProvider: authProvider));
+  if (!AppConstants.useDummyData && authProvider.isLoggedIn) {
+    await Future.wait([
+      pantryProvider.load(),
+      recipeProvider.load(),
+      mealPlanProvider.load(),
+    ]);
+  }
+
+  runApp(
+    MenumiApp(
+      authProvider: authProvider,
+      pantryProvider: pantryProvider,
+      recipeProvider: recipeProvider,
+      mealPlanProvider: mealPlanProvider,
+    ),
+  );
 }
 
 class MenumiApp extends StatefulWidget {
-  const MenumiApp({super.key, required this.authProvider});
+  const MenumiApp({
+    super.key,
+    required this.authProvider,
+    this.pantryProvider,
+    this.recipeProvider,
+    this.mealPlanProvider,
+  });
 
   final AuthProvider authProvider;
+  final PantryProvider? pantryProvider;
+  final RecipeProvider? recipeProvider;
+  final MealPlanProvider? mealPlanProvider;
 
   @override
   State<MenumiApp> createState() => _MenumiAppState();
@@ -37,10 +77,19 @@ class MenumiApp extends StatefulWidget {
 
 class _MenumiAppState extends State<MenumiApp> {
   late final GoRouter _router = createRouter(widget.authProvider);
+  late final PantryProvider _pantryProvider =
+      widget.pantryProvider ?? PantryProvider();
+  late final RecipeProvider _recipeProvider =
+      widget.recipeProvider ?? RecipeProvider();
+  late final MealPlanProvider _mealPlanProvider =
+      widget.mealPlanProvider ?? MealPlanProvider();
 
   @override
   void dispose() {
     _router.dispose();
+    if (widget.pantryProvider == null) _pantryProvider.dispose();
+    if (widget.recipeProvider == null) _recipeProvider.dispose();
+    if (widget.mealPlanProvider == null) _mealPlanProvider.dispose();
     super.dispose();
   }
 
@@ -49,6 +98,11 @@ class _MenumiAppState extends State<MenumiApp> {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<AuthProvider>.value(value: widget.authProvider),
+        ChangeNotifierProvider<PantryProvider>.value(value: _pantryProvider),
+        ChangeNotifierProvider<RecipeProvider>.value(value: _recipeProvider),
+        ChangeNotifierProvider<MealPlanProvider>.value(
+          value: _mealPlanProvider,
+        ),
       ],
       child: MaterialApp.router(
         title: AppConstants.appName,

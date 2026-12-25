@@ -1,9 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
+import '../core/ingredient_matcher.dart';
+import '../core/provider_helpers.dart';
 import '../data/dummy_ingredients_data.dart';
+import '../providers/recipe_provider.dart';
 
-/// Bottom sheet form untuk menambah atau mengedit bahan secara lokal (dummy).
+/// Bottom sheet form untuk menambah atau mengedit bahan.
+/// Dilengkapi saran autocomplete kanonik untuk mengurangi salah ketik nama bahan.
 class IngredientFormSheet extends StatefulWidget {
   const IngredientFormSheet({super.key, this.initialItem});
 
@@ -21,6 +25,7 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
   late final TextEditingController _quantityController;
   late String _selectedUnit;
   late String _selectedCategory;
+  List<String> _suggestions = const [];
 
   @override
   void initState() {
@@ -49,6 +54,31 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
     _nameController.dispose();
     _quantityController.dispose();
     super.dispose();
+  }
+
+  void _onNameChanged(String value) {
+    final recipeProvider = maybeRead<RecipeProvider>(context);
+    final extra = recipeProvider?.allIngredientSuggestions ?? const <String>[];
+    final next = IngredientMatcher.suggest(
+      value,
+      extraSuggestions: extra,
+      limit: 5,
+    );
+    setState(() => _suggestions = next);
+  }
+
+  void _applySuggestion(String suggestion) {
+    final formatted = suggestion
+        .split(' ')
+        .map(
+          (w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}',
+        )
+        .join(' ');
+    _nameController.text = formatted;
+    _nameController.selection = TextSelection.fromPosition(
+      TextPosition(offset: formatted.length),
+    );
+    setState(() => _suggestions = const []);
   }
 
   void _submit() {
@@ -119,6 +149,7 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                   controller: _nameController,
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
+                  onChanged: _onNameChanged,
                   decoration: const InputDecoration(
                     labelText: 'Nama Bahan',
                     hintText: 'Contoh: Telur Ayam',
@@ -131,6 +162,32 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                     return null;
                   },
                 ),
+                if (_suggestions.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final suggestion in _suggestions)
+                        ActionChip(
+                          label: Text(
+                            suggestion,
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          backgroundColor: AppColors.blush,
+                          side: const BorderSide(
+                            color: AppColors.border,
+                            width: 1,
+                          ),
+                          onPressed: () => _applySuggestion(suggestion),
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -1,14 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/ingredient_matcher.dart';
+import '../../core/provider_helpers.dart';
 import '../../data/dummy_explore_data.dart';
+import '../../models/recipe_detail_data.dart';
+import '../../providers/pantry_provider.dart';
+import '../../providers/recipe_provider.dart';
 import '../../widgets/explore_recipe_card.dart';
 import '../../widgets/food_photo.dart';
+import 'recipe_detail_screen.dart';
 
 enum _ExploreSortMode { recommended, fastest, highestMatch }
 
 /// Halaman Explore / Daftar Resep sesuai desain `figma/Explore Page.png`
-/// menggunakan data dummy/statis dengan pencarian & filter lokal.
+/// dengan pencarian, filter, serta skor kecocokan dinamis melalui [IngredientMatcher].
 class RecipesScreen extends StatefulWidget {
   const RecipesScreen({super.key});
 
@@ -35,7 +41,18 @@ class _RecipesScreenState extends State<RecipesScreen> {
       _selectedShortcut != null ||
       _sortMode != _ExploreSortMode.recommended;
 
-  List<ExploreRecipeItem> get _filteredRecipes {
+  int _computeMatchPercent(
+    ExploreRecipeItem recipe,
+    List<String>? ownedNames,
+  ) {
+    if (ownedNames == null) return recipe.matchPercent;
+    return IngredientMatcher.evaluate(
+      requiredIngredients: recipe.ingredientsPreview,
+      ownedIngredients: ownedNames,
+    ).matchPercent;
+  }
+
+  List<ExploreRecipeItem> _filteredRecipes(List<String>? ownedNames) {
     final normalizedQuery = _query.trim().toLowerCase();
 
     final matches = DummyExploreData.recipes.where((recipe) {
@@ -71,7 +88,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
           (a, b) => a.cookTimeMinutes.compareTo(b.cookTimeMinutes),
         );
       case _ExploreSortMode.highestMatch:
-        matches.sort((a, b) => b.matchPercent.compareTo(a.matchPercent));
+        matches.sort(
+          (a, b) => _computeMatchPercent(b, ownedNames)
+              .compareTo(_computeMatchPercent(a, ownedNames)),
+        );
     }
 
     return matches;
@@ -169,7 +189,11 @@ class _RecipesScreenState extends State<RecipesScreen> {
     );
   }
 
-  void _openRecipePreview(ExploreRecipeItem recipe) {
+  void _openRecipePreview(
+    ExploreRecipeItem recipe,
+    List<String>? ownedNames,
+  ) {
+    final liveMatch = _computeMatchPercent(recipe, ownedNames);
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -223,7 +247,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${recipe.cookTimeMinutes} mnt • ${recipe.servings} porsi • Cocok ${recipe.matchPercent}%',
+                            '${recipe.cookTimeMinutes} mnt • ${recipe.servings} porsi • Cocok $liveMatch%',
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12.5,
@@ -304,15 +328,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
                       child: ElevatedButton(
                         onPressed: () {
                           Navigator.of(sheetContext).pop();
-                          ScaffoldMessenger.of(context)
-                            ..hideCurrentSnackBar()
-                            ..showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Halaman detail "${recipe.title}" segera tersedia.',
-                                ),
-                              ),
-                            );
+                          openRecipeDetail(
+                            context,
+                            RecipeDetailData.fromExplore(recipe),
+                          );
                         },
                         child: const Text('Lihat Detail'),
                       ),
@@ -329,183 +348,195 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final filtered = _filteredRecipes;
+    final pantryProvider = maybeWatch<PantryProvider>(context);
+    final recipeProvider = maybeWatch<RecipeProvider>(context);
+    final ownedNames = pantryProvider?.rawOwnedNames;
+    final filtered = _filteredRecipes(ownedNames);
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            // 1. Search bar + Tag chips + 4 Circular shortcuts
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _ExploreSearchBar(
-                      controller: _searchController,
-                      hasQuery: _query.isNotEmpty,
-                      onChanged: (value) => setState(() => _query = value),
-                      onClear: () {
-                        _searchController.clear();
-                        setState(() => _query = '');
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _TagFilterRow(
-                      tags: DummyExploreData.filterTags,
-                      selectedTag: _selectedTag,
-                      hasActiveSort: _sortMode != _ExploreSortMode.recommended,
-                      onSelectTag: (tag) {
-                        setState(() {
-                          _selectedTag = _selectedTag == tag ? null : tag;
-                        });
-                      },
-                      onSortTap: _openSortSheet,
-                    ),
-                    const SizedBox(height: 18),
-                    _CategoryShortcutsRow(
-                      shortcuts: DummyExploreData.shortcuts,
-                      selectedType: _selectedShortcut,
-                      onSelect: (type) {
-                        setState(() {
-                          _selectedShortcut =
-                              _selectedShortcut == type ? null : type;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 2. Katalog Grid 2 Kolom (mode kurasi default atau mode hasil filter)
-            if (_hasActiveFilter) ...[
+        child: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: () async => recipeProvider?.load(),
+          child: CustomScrollView(
+            slivers: [
+              // 1. Search bar + Tag chips + 4 Circular shortcuts
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
-                  child: Row(
+                  padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          'Menampilkan ${filtered.length} resep',
-                          style: const TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
+                      _ExploreSearchBar(
+                        controller: _searchController,
+                        hasQuery: _query.isNotEmpty,
+                        onChanged: (value) => setState(() => _query = value),
+                        onClear: () {
+                          _searchController.clear();
+                          setState(() => _query = '');
+                        },
                       ),
-                      TextButton(
-                        onPressed: _resetFilters,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: const Text('Reset'),
+                      const SizedBox(height: 12),
+                      _TagFilterRow(
+                        tags: DummyExploreData.filterTags,
+                        selectedTag: _selectedTag,
+                        hasActiveSort:
+                            _sortMode != _ExploreSortMode.recommended,
+                        onSelectTag: (tag) {
+                          setState(() {
+                            _selectedTag = _selectedTag == tag ? null : tag;
+                          });
+                        },
+                        onSortTap: _openSortSheet,
+                      ),
+                      const SizedBox(height: 18),
+                      _CategoryShortcutsRow(
+                        shortcuts: DummyExploreData.shortcuts,
+                        selectedType: _selectedShortcut,
+                        onSelect: (type) {
+                          setState(() {
+                            _selectedShortcut =
+                                _selectedShortcut == type ? null : type;
+                          });
+                        },
                       ),
                     ],
                   ),
                 ),
               ),
-              if (filtered.isEmpty)
+
+              // 2. Katalog Grid 2 Kolom (mode kurasi default atau mode hasil filter)
+              if (_hasActiveFilter) ...[
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
-                    child: Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: AppColors.blush,
-                        borderRadius: BorderRadius.circular(AppSizes.radiusL),
-                      ),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.search_off_rounded,
-                            size: 46,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(height: 10),
-                          const Text(
-                            'Resep tidak ditemukan',
-                            style: TextStyle(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Menampilkan ${filtered.length} resep',
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 16,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Coba ubah kata kunci atau reset filter kategori.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 13,
+                        ),
+                        TextButton(
+                          onPressed: _resetFilters,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Reset'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (filtered.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: AppColors.blush,
+                          borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                        ),
+                        child: Column(
+                          children: [
+                            const Icon(
+                              Icons.search_off_rounded,
+                              size: 46,
+                              color: AppColors.primary,
                             ),
-                          ),
-                          const SizedBox(height: 14),
-                          ElevatedButton(
-                            onPressed: _resetFilters,
-                            child: const Text('Reset Filter'),
-                          ),
-                        ],
+                            const SizedBox(height: 10),
+                            const Text(
+                              'Resep tidak ditemukan',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Coba ubah kata kunci atau reset filter kategori.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 13,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton(
+                              onPressed: _resetFilters,
+                              child: const Text('Reset Filter'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        childAspectRatio: 0.96,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final recipe = filtered[index];
+                          return ExploreRecipeCard(
+                            recipe: recipe,
+                            onTap: () =>
+                                _openRecipePreview(recipe, ownedNames),
+                          );
+                        },
+                        childCount: filtered.length,
                       ),
                     ),
                   ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 28),
-                  sliver: SliverGrid(
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 0.96,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final recipe = filtered[index];
-                        return ExploreRecipeCard(
-                          recipe: recipe,
-                          onTap: () => _openRecipePreview(recipe),
-                        );
-                      },
-                      childCount: filtered.length,
-                    ),
-                  ),
-                ),
-            ] else ...[
-              for (final sectionTitle in DummyExploreData.sectionOrder) ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
-                    child: Text(
-                      sectionTitle,
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+              ] else ...[
+                for (final sectionTitle in DummyExploreData.sectionOrder) ...[
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                      child: Text(
+                        sectionTitle,
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                  sliver: _buildSectionGrid(sectionTitle),
-                ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
+                    sliver: _buildSectionGrid(sectionTitle, ownedNames),
+                  ),
+                ],
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
               ],
-              const SliverToBoxAdapter(child: SizedBox(height: 24)),
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 
-  SliverGrid _buildSectionGrid(String sectionTitle) {
+  SliverGrid _buildSectionGrid(
+    String sectionTitle,
+    List<String>? ownedNames,
+  ) {
     final sectionItems = DummyExploreData.recipes
         .where((recipe) => recipe.sectionTitle == sectionTitle)
         .toList();
@@ -522,7 +553,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
           final recipe = sectionItems[index];
           return ExploreRecipeCard(
             recipe: recipe,
-            onTap: () => _openRecipePreview(recipe),
+            onTap: () => _openRecipePreview(recipe, ownedNames),
           );
         },
         childCount: sectionItems.length,

@@ -39,6 +39,16 @@ class AuthService {
     await _auth.signOut();
   }
 
+  Future<void> updateDisplayName(String name) async {
+    await _auth.updateUser(
+      UserAttributes(data: {'name': name.trim()}),
+    );
+  }
+
+  Future<void> resetPassword(String email) async {
+    await _auth.resetPasswordForEmail(email.trim());
+  }
+
   /// Menghapus akun beserta seluruh data user (fungsi SQL `delete_user`),
   /// lalu menghapus sesi di perangkat.
   Future<void> deleteAccount() async {

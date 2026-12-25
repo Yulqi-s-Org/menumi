@@ -6,21 +6,32 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:menumi/core/constants.dart';
+import 'package:menumi/core/ingredient_matcher.dart';
 import 'package:menumi/core/theme.dart';
+import 'package:menumi/data/dummy_ingredients_data.dart';
 import 'package:menumi/models/pantry_item.dart';
+import 'package:menumi/models/recipe_detail_data.dart';
 import 'package:menumi/providers/auth_provider.dart';
+import 'package:menumi/providers/meal_plan_provider.dart';
+import 'package:menumi/providers/pantry_provider.dart';
+import 'package:menumi/providers/recipe_provider.dart';
 import 'package:menumi/screens/auth/auth_validators.dart';
+import 'package:menumi/screens/auth/login_screen.dart';
 import 'package:menumi/screens/home/home_screen.dart';
 import 'package:menumi/screens/ingredients/ingredients_screen.dart';
 import 'package:menumi/screens/main_shell.dart';
 import 'package:menumi/screens/meal_plan/meal_plan_screen.dart';
 import 'package:menumi/screens/profile/profile_screen.dart';
+import 'package:menumi/screens/recipes/recipe_detail_screen.dart';
 import 'package:menumi/screens/recipes/recipes_screen.dart';
 import 'package:menumi/widgets/menumi_logo.dart';
 
 class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
+  String _name = 'Wahyu Bubut';
+  String? lastResetEmail;
+
   @override
-  String get displayName => 'Wahyu Bubut';
+  String get displayName => _name;
 
   @override
   String get email => 'wahyu.bubut@email.com';
@@ -33,6 +44,19 @@ class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
 
   @override
   String? get errorMessage => null;
+
+  @override
+  Future<bool> updateDisplayName(String name) async {
+    _name = name.trim();
+    notifyListeners();
+    return true;
+  }
+
+  @override
+  Future<bool> resetPassword(String email) async {
+    lastResetEmail = email.trim();
+    return true;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -482,6 +506,195 @@ void main() {
         expect(find.text('Hapus akun permanen?'), findsOneWidget);
         await tester.tap(find.text('Batal'));
         await tester.pumpAndSettle();
+      },
+    );
+  });
+
+  group('IngredientMatcher', () {
+    test('mencocokkan sinonim dan variasi bahan Indonesia', () {
+      expect(IngredientMatcher.isIngredientMatch('telur', 'Telur Ayam'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('telur', 'telor'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('ayam', 'Dada Ayam'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('nasi', 'Nasi Putih'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('tahu', 'Tahu Putih'), isTrue);
+      expect(
+        IngredientMatcher.isIngredientMatch('cabai merah', 'Cabe Merah'),
+        isTrue,
+      );
+      expect(IngredientMatcher.isIngredientMatch('serai', 'Sereh'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('kol', 'Kubis'), isTrue);
+      expect(
+        IngredientMatcher.isIngredientMatch('ikan', 'Ikan Kembung'),
+        isTrue,
+      );
+      expect(IngredientMatcher.isIngredientMatch('sawi', 'Sawi Hijau'), isTrue);
+    });
+
+    test('mencegah false positive untuk bahan berbeda', () {
+      expect(
+        IngredientMatcher.isIngredientMatch('bawang merah', 'bawang putih'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('daun bawang', 'bawang merah'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('bawang bombay', 'bawang merah'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('cabai merah', 'cabai rawit'),
+        isFalse,
+      );
+      expect(IngredientMatcher.isIngredientMatch('gula', 'gula merah'), isFalse);
+      expect(
+        IngredientMatcher.isIngredientMatch('kacang tanah', 'kacang panjang'),
+        isFalse,
+      );
+      expect(IngredientMatcher.isIngredientMatch('tahu', 'tauge'), isFalse);
+      expect(
+        IngredientMatcher.isIngredientMatch('tomat', 'saus tomat'),
+        isFalse,
+      );
+    });
+
+    test('menghitung alwaysAvailableIngredients sebagai tersedia', () {
+      final summary = IngredientMatcher.evaluate(
+        requiredIngredients: ['telur', 'nasi', 'garam', 'minyak goreng', 'kecap manis'],
+        ownedIngredients: ['Telur Ayam', 'Nasi Putih'],
+      );
+      expect(summary.matchedIngredients, ['telur', 'nasi']);
+      expect(summary.pantryBasicIngredients, ['garam', 'minyak goreng']);
+      expect(summary.missingIngredients, ['kecap manis']);
+      expect(summary.matchPercent, 80);
+    });
+  });
+
+  group('Integrasi Fitur Baru', () {
+    testWidgets(
+      'RecipeDetailScreen menampilkan status bahan via IngredientMatcher dan menambahkan ke MealPlanProvider',
+      (tester) async {
+        final pantry = PantryProvider(useDummyData: true);
+        final recipes = RecipeProvider(useDummyData: true);
+        final mealPlans = MealPlanProvider(useDummyData: true);
+        final initialCount = mealPlans.totalCount;
+
+        const detail = RecipeDetailData(
+          id: 'test-nasgor',
+          title: 'Nasi Goreng Telur Uji',
+          description: 'Resep uji coba untuk verifikasi detail dan jadwal.',
+          cookTimeMinutes: 15,
+          servings: 2,
+          ingredients: ['telur', 'nasi', 'garam', 'terasi'],
+          steps: ['Tumis bumbu.', 'Masukkan nasi dan telur.'],
+          fallbackColor: AppColors.primary,
+          icon: Icons.rice_bowl_rounded,
+          category: 'Olahan Nasi & Mie',
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const RecipeDetailScreen(
+                recipeId: 'test-nasgor',
+                initialRecipe: detail,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // "telur" & "nasi" cocok dengan "Telur Ayam" & "Nasi Putih" di dummy pantry
+        expect(find.text('Cocok 75%'), findsOneWidget);
+        expect(find.text('3/4 siap'), findsOneWidget);
+        expect(find.text('Bahan dasar'), findsOneWidget);
+        expect(find.text('Kurang 1: terasi'), findsOneWidget);
+
+        // Tambah ke Jadwal Makan
+        await tester.tap(find.text('Tambah ke Jadwal Makan'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Simpan'));
+        await tester.pumpAndSettle();
+
+        expect(mealPlans.totalCount, initialCount + 1);
+      },
+    );
+
+    testWidgets(
+      'ProfileScreen sinkron dengan perubahan PantryProvider',
+      (tester) async {
+        final auth = _FakeAuthProvider();
+        final pantry = PantryProvider(useDummyData: true);
+        final mealPlans = MealPlanProvider(useDummyData: true);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const ProfileScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('12'), findsOneWidget);
+
+        await pantry.addItem(
+          const DummyIngredientItem(
+            id: 'sync-1',
+            name: 'Kemiri',
+            quantity: 3,
+            unit: 'buah',
+            category: 'Bumbu',
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('13'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'LoginScreen membuka dialog Lupa password dan memvalidasi email',
+      (tester) async {
+        final auth = _FakeAuthProvider();
+
+        await tester.pumpWidget(
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: auth,
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Lupa password?'));
+        await tester.pumpAndSettle();
+        expect(find.text('Reset password'), findsOneWidget);
+
+        await tester.tap(find.text('Kirim'));
+        await tester.pumpAndSettle();
+        expect(find.text('Email wajib diisi'), findsOneWidget);
+
+        await tester.enterText(
+          find.byType(TextFormField).last,
+          'user@example.com',
+        );
+        await tester.tap(find.text('Kirim'));
+        await tester.pumpAndSettle();
+        expect(auth.lastResetEmail, 'user@example.com');
       },
     );
   });

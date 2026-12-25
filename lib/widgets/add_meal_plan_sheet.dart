@@ -1,29 +1,64 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
+import '../core/provider_helpers.dart';
 import '../data/dummy_meal_plan_data.dart';
+import '../providers/recipe_provider.dart';
 import 'food_photo.dart';
 
-/// Bottom sheet dummy untuk menambahkan resep ke slot waktu makan & tanggal terpilih.
+/// Bottom sheet untuk menambahkan resep ke slot waktu makan & tanggal terpilih.
 class AddMealPlanSheet extends StatefulWidget {
   const AddMealPlanSheet({
     super.key,
     required this.dateKey,
     required this.dateLabel,
     required this.initialSlot,
+    this.initialDate,
+    this.preselectedRecipe,
+    this.allowDateChange = false,
   });
 
   final String dateKey;
   final String dateLabel;
   final MealSlotType initialSlot;
+  final DateTime? initialDate;
+  final MealPlanRecipeOption? preselectedRecipe;
+  final bool allowDateChange;
 
   @override
   State<AddMealPlanSheet> createState() => _AddMealPlanSheetState();
 }
 
 class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
+  static const _fullDays = [
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+    'Minggu',
+  ];
+  static const _months = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
   late MealSlotType _selectedSlot;
   late String _selectedTime;
+  late DateTime _selectedDate;
+  late String _selectedDateKey;
+  late String _selectedDateLabel;
   late MealPlanRecipeOption _selectedRecipe;
 
   @override
@@ -31,8 +66,17 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
     super.initState();
     _selectedSlot = widget.initialSlot;
     _selectedTime = widget.initialSlot.defaultTime;
-    _selectedRecipe = DummyMealPlanData.recipeOptions.first;
+    _selectedDate = widget.initialDate ??
+        DateTime.tryParse(widget.dateKey) ??
+        DateTime.now();
+    _selectedDateKey = widget.dateKey;
+    _selectedDateLabel = widget.dateLabel;
+    _selectedRecipe =
+        widget.preselectedRecipe ?? DummyMealPlanData.recipeOptions.first;
   }
+
+  String _formatDateLabel(DateTime date) =>
+      '${_fullDays[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]} ${date.year}';
 
   void _onSlotChanged(MealSlotType slot) {
     setState(() {
@@ -41,10 +85,25 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
     });
   }
 
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2030),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _selectedDate = picked;
+      _selectedDateKey = DummyMealPlanData.formatDateKey(picked);
+      _selectedDateLabel = _formatDateLabel(picked);
+    });
+  }
+
   void _submit() {
     final entry = DummyMealPlanEntry(
       id: 'mp-${DateTime.now().microsecondsSinceEpoch}',
-      dateKey: widget.dateKey,
+      dateKey: _selectedDateKey,
       slot: _selectedSlot,
       recipe: _selectedRecipe,
       scheduledTime: _selectedTime,
@@ -54,6 +113,13 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final recipeProvider = maybeWatch<RecipeProvider>(context);
+    final baseOptions = recipeProvider?.mealPlanRecipeOptions ??
+        DummyMealPlanData.recipeOptions;
+    final options = widget.preselectedRecipe != null &&
+            !baseOptions.any((r) => r.id == widget.preselectedRecipe!.id)
+        ? [widget.preselectedRecipe!, ...baseOptions]
+        : baseOptions;
     final timeChoices =
         DummyMealPlanData.timeOptionsBySlot[_selectedSlot] ?? const ['12.00'];
 
@@ -85,12 +151,27 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              widget.dateLabel,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 13,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _selectedDateLabel,
+                    style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                if (widget.allowDateChange)
+                  TextButton.icon(
+                    onPressed: _pickDate,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.edit_calendar_rounded, size: 16),
+                    label: const Text('Ubah Tanggal'),
+                  ),
+              ],
             ),
             const SizedBox(height: 14),
 
@@ -164,7 +245,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
             ),
             const SizedBox(height: 16),
 
-            // Daftar Resep Dummy yang Dapat Dipilih
+            // Daftar Resep yang Dapat Dipilih
             const Text(
               'Pilih Resep',
               style: TextStyle(
@@ -178,15 +259,13 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
               constraints: const BoxConstraints(maxHeight: 240),
               child: ListView.separated(
                 shrinkWrap: true,
-                itemCount: DummyMealPlanData.recipeOptions.length,
+                itemCount: options.length,
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
-                  final recipe = DummyMealPlanData.recipeOptions[index];
+                  final recipe = options[index];
                   final selected = recipe.id == _selectedRecipe.id;
                   return Material(
-                    color: selected
-                        ? AppColors.blush
-                        : AppColors.surface,
+                    color: selected ? AppColors.blush : AppColors.surface,
                     borderRadius: BorderRadius.circular(14),
                     child: InkWell(
                       onTap: () => setState(() => _selectedRecipe = recipe),

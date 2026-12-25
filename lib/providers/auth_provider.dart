@@ -58,6 +58,14 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> logout() => _run(_service.signOut);
 
+  Future<bool> updateDisplayName(String name) {
+    return _run(() => _service.updateDisplayName(name));
+  }
+
+  Future<bool> resetPassword(String email) {
+    return _run(() => _service.resetPassword(email));
+  }
+
   Future<bool> deleteAccount() => _run(_service.deleteAccount);
 
   void clearError() {

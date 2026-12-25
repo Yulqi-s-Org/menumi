@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import 'models/recipe_detail_data.dart';
 import 'providers/auth_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
@@ -9,6 +10,7 @@ import 'screens/ingredients/ingredients_screen.dart';
 import 'screens/main_shell.dart';
 import 'screens/meal_plan/meal_plan_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/recipes/recipe_detail_screen.dart';
 import 'screens/recipes/recipes_screen.dart';
 
 /// Nama path semua halaman, supaya tidak menulis string berulang-ulang.
@@ -20,8 +22,11 @@ class AppRoutes {
   static const home = '/home';
   static const ingredients = '/ingredients';
   static const recipes = '/recipes';
+  static const recipeDetail = '/recipe';
   static const mealPlan = '/meal-plan';
   static const profile = '/profile';
+
+  static String recipeDetailPath(String id) => '$recipeDetail/$id';
 
   static const publicRoutes = {login, register};
 }
@@ -51,6 +56,18 @@ GoRouter createRouter(AuthProvider auth) {
       GoRoute(
         path: AppRoutes.register,
         builder: (context, state) => const RegisterScreen(),
+      ),
+      GoRoute(
+        path: '${AppRoutes.recipeDetail}/:id',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          final extra = state.extra;
+          return RecipeDetailScreen(
+            recipeId: id,
+            initialRecipe: extra is RecipeDetailData ? extra : null,
+          );
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

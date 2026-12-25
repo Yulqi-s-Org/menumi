@@ -6,6 +6,7 @@ class PantryItem {
     required this.name,
     this.quantity,
     this.unit,
+    this.category = 'Lainnya',
     this.createdAt,
   });
 
@@ -14,15 +15,20 @@ class PantryItem {
   final String name;
   final double? quantity;
   final String? unit;
+  final String category;
   final DateTime? createdAt;
 
   factory PantryItem.fromMap(Map<String, dynamic> map) {
+    final rawCategory = map['category'] as String?;
     return PantryItem(
       id: map['id'] as String,
       userId: map['user_id'] as String,
       name: map['name'] as String,
       quantity: (map['quantity'] as num?)?.toDouble(),
       unit: map['unit'] as String?,
+      category: (rawCategory == null || rawCategory.trim().isEmpty)
+          ? 'Lainnya'
+          : rawCategory.trim(),
       createdAt: map['created_at'] == null
           ? null
           : DateTime.parse(map['created_at'] as String),
@@ -37,6 +43,7 @@ class PantryItem {
       'name': normalizeName(name),
       'quantity': quantity,
       'unit': unit,
+      'category': category.trim().isEmpty ? 'Lainnya' : category.trim(),
     };
   }
 
@@ -54,6 +61,7 @@ class PantryItem {
     String? name,
     double? quantity,
     String? unit,
+    String? category,
     DateTime? createdAt,
   }) {
     return PantryItem(
@@ -62,6 +70,7 @@ class PantryItem {
       name: name ?? this.name,
       quantity: quantity ?? this.quantity,
       unit: unit ?? this.unit,
+      category: category ?? this.category,
       createdAt: createdAt ?? this.createdAt,
     );
   }
