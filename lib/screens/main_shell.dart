@@ -2,9 +2,14 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
+import '../core/provider_helpers.dart';
+import '../providers/pantry_provider.dart';
 
 /// Kerangka utama setelah login: berisi Bottom Navigation Bar sesuai desain Figma
 /// dengan urutan: Home · Explore (Resep) · Bahan · Jadwal (Meal Plan) · Profil.
+///
+/// Saat pengguna baru belum memasukkan bahan sama sekali, ikon Bahan (+) di tengah
+/// diberi highlight lembut agar pengguna tahu di mana harus menambah bahan.
 class MainShell extends StatelessWidget {
   const MainShell({super.key, required this.navigationShell});
 
@@ -21,6 +26,11 @@ class MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final currentIndex = navigationShell.currentIndex;
+    final pantryProvider = maybeWatch<PantryProvider>(context);
+    final showAddIngredientHighlight = pantryProvider != null &&
+        pantryProvider.hasLoaded &&
+        pantryProvider.items.isEmpty &&
+        currentIndex != 2;
 
     return Scaffold(
       body: navigationShell,
@@ -41,7 +51,7 @@ class MainShell extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: SizedBox(
-            height: 70,
+            height: 74,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
@@ -71,6 +81,7 @@ class MainShell extends StatelessWidget {
                 _NavIconItem(
                   label: 'Bahan',
                   isSelected: currentIndex == 2,
+                  showHighlight: showAddIngredientHighlight,
                   onTap: () => _onTap(2),
                   icon: _FigmaNavIcon(
                     size: const Size(38, 28),
@@ -124,19 +135,21 @@ class _NavIconItem extends StatelessWidget {
     required this.isSelected,
     required this.onTap,
     required this.icon,
+    this.showHighlight = false,
   });
 
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
   final Widget icon;
+  final bool showHighlight;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
       selected: isSelected,
-      label: label,
+      label: showHighlight ? '$label, tambah bahan pertamamu' : label,
       child: Tooltip(
         message: label,
         child: InkResponse(
@@ -145,20 +158,71 @@ class _NavIconItem extends StatelessWidget {
           splashColor: AppColors.blush.withValues(alpha: 0.6),
           highlightColor: AppColors.blush.withValues(alpha: 0.35),
           child: SizedBox(
-            width: 58,
-            height: 58,
+            width: 64,
+            height: 64,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                SizedBox(
-                  height: 30,
-                  child: Center(child: icon),
+                Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: [
+                    if (showHighlight)
+                      Container(
+                        key: const Key('nav_bahan_highlight'),
+                        width: 48,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: AppColors.blush.withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: AppColors.accent,
+                            width: 1.8,
+                          ),
+                        ),
+                      ),
+                    SizedBox(
+                      height: 28,
+                      child: Center(child: icon),
+                    ),
+                    if (showHighlight)
+                      Positioned(
+                        top: -2,
+                        right: -2,
+                        child: Container(
+                          width: 10,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: AppColors.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.navBackground,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected
+                        ? AppColors.primary
+                        : AppColors.primary.withValues(alpha: 0.72),
+                    fontSize: 10.5,
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
+                    height: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 3),
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  width: isSelected ? 8 : 0,
-                  height: isSelected ? 8 : 0,
+                  width: isSelected ? 6 : 0,
+                  height: isSelected ? 6 : 0,
                   decoration: const BoxDecoration(
                     color: AppColors.primary,
                     shape: BoxShape.circle,

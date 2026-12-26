@@ -1,69 +1,81 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/constants.dart';
-import '../data/dummy_meal_plan_data.dart';
 import '../models/meal_plan.dart';
 import '../services/meal_plan_service.dart';
+import '../services/notification_service.dart';
 
 /// State jadwal makan yang disinkronkan di seluruh tab
 /// (Jadwal, Detail Resep, Home, dan statistik Profil).
 class MealPlanProvider extends ChangeNotifier {
-  MealPlanProvider({MealPlanService? service, bool? useDummyData})
-      // ignore: prefer_initializing_formals
-      : _service = service,
-        _useDummyData = useDummyData ?? AppConstants.useDummyData {
-    if (_useDummyData) {
-      _entries = List<DummyMealPlanEntry>.from(
-        DummyMealPlanData.initialEntries(),
-      );
-    }
-  }
+  MealPlanProvider({
+    MealPlanService? service,
+    NotificationService? notificationService,
+    List<MealPlan>? initialEntries,
+    bool initialLoaded = false,
+  }) : _service = service, // ignore: prefer_initializing_formals
+        _notificationService = notificationService, // ignore: prefer_initializing_formals
+        _entries = initialEntries == null
+            ? []
+            : List<MealPlan>.from(initialEntries),
+        _hasLoaded = initialLoaded || initialEntries != null;
 
   final MealPlanService? _service;
-  final bool _useDummyData;
+  final NotificationService? _notificationService;
 
-  List<DummyMealPlanEntry> _entries = [];
+  List<MealPlan> _entries;
+  bool _hasLoaded;
   bool _isLoading = false;
   String? _errorMessage;
 
-  List<DummyMealPlanEntry> get entries => List.unmodifiable(_entries);
+  List<MealPlan> get entries => List.unmodifiable(_entries);
   int get totalCount => _entries.length;
+  bool get hasLoaded => _hasLoaded;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
-  /// Tanggal aktif default (mockup 12 Des 2026 saat mode dummy, hari ini saat live).
-  DateTime get defaultSelectedDate =>
-      _useDummyData ? DummyMealPlanData.initialSelectedDate : DateTime.now();
-
-  List<DummyMealPlanEntry> entriesForDate(DateTime date) {
-    final key = DummyMealPlanData.formatDateKey(date);
-    return _entries.where((e) => e.dateKey == key).toList();
+  DateTime get todayDate {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
   }
 
-  List<DummyMealPlanEntry> entriesForDateAndSlot(
-    DateTime date,
-    MealSlotType slot,
-  ) {
-    final key = DummyMealPlanData.formatDateKey(date);
-    return _entries.where((e) => e.dateKey == key && e.slot == slot).toList();
+  List<MealPlan> entriesForDate(DateTime date) {
+    final key = MealPlan.formatDbDate(date);
+    final list = _entries.where((e) => e.dateKey == key).toList();
+    list.sort((a, b) => a.effectiveTime.compareTo(b.effectiveTime));
+    return list;
+  }
+
+  List<MealPlan> entriesForDateAndSlot(DateTime date, MealType slot) {
+    final key = MealPlan.formatDbDate(date);
+    final list = _entries
+        .where((e) => e.dateKey == key && e.mealType == slot)
+        .toList();
+    list.sort((a, b) => a.effectiveTime.compareTo(b.effectiveTime));
+    return list;
   }
 
   bool hasMealsOnDate(DateTime date) {
-    final key = DummyMealPlanData.formatDateKey(date);
+    final key = MealPlan.formatDbDate(date);
     return _entries.any((e) => e.dateKey == key);
   }
 
   Future<void> load() async {
-    if (_useDummyData || _service == null) return;
+    final service = _service;
+    if (service == null) {
+      _hasLoaded = true;
+      notifyListeners();
+      return;
+    }
 
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final rows = await _service.fetchMealPlans();
-      _entries = rows.map(_mapRemoteEntry).toList();
+      _entries = await service.fetchMealPlans();
+      _hasLoaded = true;
+      _notificationService?.syncMealReminders(_entries);
     } on PostgrestException catch (e) {
       _errorMessage = 'Gagal memuat jadwal: ${e.message}';
     } catch (_) {
@@ -74,44 +86,54 @@ class MealPlanProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> addEntry(DummyMealPlanEntry entry) async {
-    if (_useDummyData || _service == null) {
-      _entries = [..._entries, entry];
+  Future<void> addEntry(MealPlan draft) async {
+    final service = _service;
+    if (service == null) {
+      _entries = [..._entries, draft];
+      _hasLoaded = true;
       notifyListeners();
       return;
     }
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null) {
+      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+    }
 
-    final mealType = _toMealType(entry.slot);
-    final created = await _service.addMealPlan(
+    final created = await service.addMealPlan(
       userId: userId,
-      recipeId: entry.recipe.id,
-      date: DateTime.parse(entry.dateKey),
-      mealType: mealType,
-      scheduledTime: entry.scheduledTime,
+      recipeId: draft.recipeId,
+      date: draft.date,
+      mealType: draft.mealType,
+      scheduledTime: draft.effectiveTime,
     );
-    _entries = [..._entries, _mapRemoteEntry(created)];
+    _entries = [..._entries, created];
+    _hasLoaded = true;
     notifyListeners();
+    final notifications = _notificationService;
+    if (notifications != null) {
+      notifications.requestPermission().then((granted) {
+        if (granted) notifications.scheduleMealReminder(created);
+      });
+    }
   }
 
-  Future<({DummyMealPlanEntry entry, int index})?> deleteEntry(
-    String id,
-  ) async {
+  Future<({MealPlan entry, int index})?> deleteEntry(String id) async {
     final idx = _entries.indexWhere((e) => e.id == id);
     if (idx == -1) return null;
 
     final removed = _entries[idx];
-    final next = List<DummyMealPlanEntry>.from(_entries)..removeAt(idx);
+    final next = List<MealPlan>.from(_entries)..removeAt(idx);
     _entries = next;
     notifyListeners();
 
-    if (!_useDummyData && _service != null) {
+    final service = _service;
+    if (service != null) {
       try {
-        await _service.deleteMealPlan(id);
+        await service.deleteMealPlan(id);
+        _notificationService?.cancelMealReminder(id);
       } catch (_) {
-        final rollback = List<DummyMealPlanEntry>.from(_entries);
+        final rollback = List<MealPlan>.from(_entries);
         rollback.insert(idx.clamp(0, rollback.length), removed);
         _entries = rollback;
         notifyListeners();
@@ -122,64 +144,43 @@ class MealPlanProvider extends ChangeNotifier {
     return (entry: removed, index: idx);
   }
 
-  Future<void> restoreEntry(int index, DummyMealPlanEntry entry) async {
-    final next = List<DummyMealPlanEntry>.from(_entries);
+  Future<void> restoreEntry(int index, MealPlan entry) async {
+    final next = List<MealPlan>.from(_entries);
     final target = index.clamp(0, next.length);
     next.insert(target, entry);
     _entries = next;
     notifyListeners();
 
-    if (!_useDummyData && _service != null) {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId == null) return;
-      await _service.addMealPlan(
+    final service = _service;
+    if (service == null) return;
+
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+
+    try {
+      final created = await service.addMealPlan(
         userId: userId,
-        recipeId: entry.recipe.id,
-        date: DateTime.parse(entry.dateKey),
-        mealType: _toMealType(entry.slot),
-        scheduledTime: entry.scheduledTime,
+        recipeId: entry.recipeId,
+        date: entry.date,
+        mealType: entry.mealType,
+        scheduledTime: entry.effectiveTime,
       );
+      _entries = _entries.map((e) => e.id == entry.id ? created : e).toList();
+      notifyListeners();
+      _notificationService?.scheduleMealReminder(created);
+    } catch (_) {
+      _entries = _entries.where((e) => e.id != entry.id).toList();
+      notifyListeners();
+      rethrow;
     }
   }
 
-  static MealType _toMealType(MealSlotType slot) {
-    switch (slot) {
-      case MealSlotType.breakfast:
-        return MealType.breakfast;
-      case MealSlotType.lunch:
-        return MealType.lunch;
-      case MealSlotType.dinner:
-        return MealType.dinner;
-    }
-  }
-
-  static MealSlotType _toSlotType(MealType type) {
-    switch (type) {
-      case MealType.breakfast:
-        return MealSlotType.breakfast;
-      case MealType.lunch:
-        return MealSlotType.lunch;
-      case MealType.dinner:
-        return MealSlotType.dinner;
-    }
-  }
-
-  static DummyMealPlanEntry _mapRemoteEntry(MealPlan plan) {
-    final slot = _toSlotType(plan.mealType);
-    final recipe = plan.recipe;
-    return DummyMealPlanEntry(
-      id: plan.id,
-      dateKey: MealPlan.formatDbDate(plan.date),
-      slot: slot,
-      scheduledTime: plan.scheduledTime ?? slot.defaultTime,
-      recipe: MealPlanRecipeOption(
-        id: plan.recipeId,
-        title: recipe?.title ?? 'Resep',
-        cookTimeMinutes: recipe?.cookTime ?? 20,
-        fallbackColor: AppColors.primary,
-        icon: DummyMealPlanData.recipeOptions.first.icon,
-        imageUrl: recipe?.imageUrl,
-      ),
-    );
+  void clear() {
+    _entries = [];
+    _hasLoaded = false;
+    _isLoading = false;
+    _errorMessage = null;
+    _notificationService?.cancelAll();
+    notifyListeners();
   }
 }

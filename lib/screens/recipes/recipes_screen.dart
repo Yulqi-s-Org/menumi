@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
-import '../../data/dummy_explore_data.dart';
+import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/pantry_provider.dart';
 import '../../providers/recipe_provider.dart';
@@ -13,8 +14,9 @@ import 'recipe_detail_screen.dart';
 
 enum _ExploreSortMode { recommended, fastest, highestMatch }
 
-/// Halaman Explore / Daftar Resep sesuai desain `figma/Explore Page.png`
-/// dengan pencarian, filter, serta skor kecocokan dinamis melalui [IngredientMatcher].
+/// Halaman Explore / Daftar Resep sesuai desain `figma/Explore Page.png`,
+/// menampilkan katalog live Supabase dengan pencarian, filter tag/favorit,
+/// shortcut kategori, serta skor kecocokan dinamis melalui [IngredientMatcher].
 class RecipesScreen extends StatefulWidget {
   const RecipesScreen({super.key});
 
@@ -41,39 +43,53 @@ class _RecipesScreenState extends State<RecipesScreen> {
       _selectedShortcut != null ||
       _sortMode != _ExploreSortMode.recommended;
 
-  int _computeMatchPercent(
-    ExploreRecipeItem recipe,
-    List<String>? ownedNames,
-  ) {
-    if (ownedNames == null) return recipe.matchPercent;
+  int? _computeMatchPercent(Recipe recipe, List<String> ownedNames) {
+    if (ownedNames.isEmpty) return null;
     return IngredientMatcher.evaluate(
-      requiredIngredients: recipe.ingredientsPreview,
+      requiredIngredients: recipe.ingredients.map((i) => i.name).toList(),
       ownedIngredients: ownedNames,
     ).matchPercent;
   }
 
-  List<ExploreRecipeItem> _filteredRecipes(List<String>? ownedNames) {
+  List<Recipe> _filteredRecipes(
+    List<Recipe> allRecipes,
+    List<String> ownedNames,
+    RecipeProvider? recipeProvider,
+  ) {
     final normalizedQuery = _query.trim().toLowerCase();
 
-    final matches = DummyExploreData.recipes.where((recipe) {
-      if (_selectedTag != null && !recipe.tags.contains(_selectedTag)) {
-        return false;
+    final matches = allRecipes.where((recipe) {
+      final isFav = recipeProvider?.isFavorite(recipe.id) ?? false;
+
+      if (_selectedTag != null) {
+        if (_selectedTag == ExploreCatalog.favoriteTag) {
+          if (!isFav) return false;
+        } else if (!recipe.tags.contains(_selectedTag)) {
+          return false;
+        }
       }
       if (_selectedShortcut != null &&
-          !recipe.shortcuts.contains(_selectedShortcut)) {
+          !ExploreCatalog.matchesShortcut(
+            recipe,
+            _selectedShortcut!,
+            matchPercent: _computeMatchPercent(recipe, ownedNames),
+            isFavorite: isFav,
+          )) {
         return false;
       }
       if (normalizedQuery.isNotEmpty) {
         final inTitle = recipe.title.toLowerCase().contains(normalizedQuery);
         final inDesc =
-            recipe.description.toLowerCase().contains(normalizedQuery);
+            (recipe.description ?? '').toLowerCase().contains(normalizedQuery);
         final inTags = recipe.tags.any(
           (t) => t.toLowerCase().contains(normalizedQuery),
         );
-        final inIngredients = recipe.ingredientsPreview.any(
-          (i) => i.toLowerCase().contains(normalizedQuery),
+        final inCategory =
+            (recipe.category ?? '').toLowerCase().contains(normalizedQuery);
+        final inIngredients = recipe.ingredients.any(
+          (i) => i.name.toLowerCase().contains(normalizedQuery),
         );
-        if (!inTitle && !inDesc && !inTags && !inIngredients) {
+        if (!inTitle && !inDesc && !inTags && !inCategory && !inIngredients) {
           return false;
         }
       }
@@ -85,16 +101,30 @@ class _RecipesScreenState extends State<RecipesScreen> {
         break;
       case _ExploreSortMode.fastest:
         matches.sort(
-          (a, b) => a.cookTimeMinutes.compareTo(b.cookTimeMinutes),
+          (a, b) => (a.cookTime ?? 999).compareTo(b.cookTime ?? 999),
         );
       case _ExploreSortMode.highestMatch:
         matches.sort(
-          (a, b) => _computeMatchPercent(b, ownedNames)
-              .compareTo(_computeMatchPercent(a, ownedNames)),
+          (a, b) => (_computeMatchPercent(b, ownedNames) ?? -1)
+              .compareTo(_computeMatchPercent(a, ownedNames) ?? -1),
         );
     }
 
     return matches;
+  }
+
+  List<String> _sectionTitles(List<Recipe> allRecipes) {
+    final present = allRecipes
+        .map((r) => r.category ?? 'Menu Pilihan')
+        .toSet();
+    final ordered = <String>[
+      for (final section in ExploreCatalog.sectionOrder)
+        if (present.contains(section)) section,
+    ];
+    for (final extra in present) {
+      if (!ordered.contains(extra)) ordered.add(extra);
+    }
+    return ordered;
   }
 
   void _resetFilters() {
@@ -189,11 +219,16 @@ class _RecipesScreenState extends State<RecipesScreen> {
     );
   }
 
-  void _openRecipePreview(
-    ExploreRecipeItem recipe,
-    List<String>? ownedNames,
-  ) {
-    final liveMatch = _computeMatchPercent(recipe, ownedNames);
+  void _openRecipePreview(Recipe recipe, List<String> ownedNames) {
+    final summary = IngredientMatcher.evaluate(
+      requiredIngredients: recipe.ingredients.map((i) => i.name).toList(),
+      ownedIngredients: ownedNames,
+    );
+    final hasPantry = ownedNames.isNotEmpty;
+    final metaLine = hasPantry
+        ? '${recipe.cookTimeLabel} • ${recipe.servingsLabel} • Cocok ${summary.matchPercent}%'
+        : '${recipe.cookTimeLabel} • ${recipe.servingsLabel}';
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -227,8 +262,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     FoodPhotoCircle(
                       size: 72,
                       imageUrl: recipe.imageUrl,
-                      fallbackColor: recipe.fallbackColor,
-                      fallbackIcon: recipe.icon,
+                      fallbackColor: ExploreCatalog.fallbackColorForCategory(
+                        recipe.category,
+                      ),
+                      fallbackIcon: ExploreCatalog.iconForCategory(
+                        recipe.category,
+                      ),
                       ringColor: AppColors.accent,
                       ringWidth: 3,
                     ),
@@ -247,7 +286,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${recipe.cookTimeMinutes} mnt • ${recipe.servings} porsi • Cocok $liveMatch%',
+                            metaLine,
                             style: const TextStyle(
                               color: AppColors.textSecondary,
                               fontSize: 12.5,
@@ -261,7 +300,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  recipe.description,
+                  recipe.description ?? 'Resep masakan rumahan praktis.',
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13.5,
@@ -288,20 +327,35 @@ class _RecipesScreenState extends State<RecipesScreen> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      for (final ingredient in recipe.ingredientsPreview)
+                      for (final ingredient in recipe.ingredients.take(6))
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Row(
                             children: [
-                              const Icon(
-                                Icons.check_circle_rounded,
+                              Icon(
+                                !hasPantry ||
+                                        summary.isIngredientAvailable(
+                                          ingredient.name,
+                                        )
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
                                 size: 15,
-                                color: AppColors.primary,
+                                color: !hasPantry ||
+                                        summary.isIngredientAvailable(
+                                          ingredient.name,
+                                        )
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  ingredient,
+                                  ingredient.quantityText == null ||
+                                          ingredient.quantityText!
+                                              .trim()
+                                              .isEmpty
+                                      ? ingredient.name
+                                      : '${ingredient.name} (${ingredient.quantityText})',
                                   style: const TextStyle(
                                     color: AppColors.textPrimary,
                                     fontSize: 13,
@@ -330,7 +384,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           Navigator.of(sheetContext).pop();
                           openRecipeDetail(
                             context,
-                            RecipeDetailData.fromExplore(recipe),
+                            RecipeDetailData.fromRecipe(recipe),
                           );
                         },
                         child: const Text('Lihat Detail'),
@@ -350,8 +404,21 @@ class _RecipesScreenState extends State<RecipesScreen> {
   Widget build(BuildContext context) {
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
-    final ownedNames = pantryProvider?.rawOwnedNames;
-    final filtered = _filteredRecipes(ownedNames);
+    final pendingTag = recipeProvider?.consumePendingTagFilter();
+    if (pendingTag != null && pendingTag != _selectedTag) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _selectedTag = pendingTag;
+          _selectedShortcut = null;
+        });
+      });
+    }
+
+    final ownedNames = pantryProvider?.rawOwnedNames ?? const <String>[];
+    final allRecipes = recipeProvider?.recipes ?? const <Recipe>[];
+    final filtered = _filteredRecipes(allRecipes, ownedNames, recipeProvider);
+    final sections = _sectionTitles(allRecipes);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -380,7 +447,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                       ),
                       const SizedBox(height: 12),
                       _TagFilterRow(
-                        tags: DummyExploreData.filterTags,
+                        tags: ExploreCatalog.filterTags,
                         selectedTag: _selectedTag,
                         hasActiveSort:
                             _sortMode != _ExploreSortMode.recommended,
@@ -393,7 +460,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                       ),
                       const SizedBox(height: 18),
                       _CategoryShortcutsRow(
-                        shortcuts: DummyExploreData.shortcuts,
+                        shortcuts: ExploreCatalog.shortcuts,
                         selectedType: _selectedShortcut,
                         onSelect: (type) {
                           setState(() {
@@ -407,8 +474,49 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
               ),
 
-              // 2. Katalog Grid 2 Kolom (mode kurasi default atau mode hasil filter)
-              if (_hasActiveFilter) ...[
+              if (recipeProvider?.isLoading == true && allRecipes.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (recipeProvider?.errorMessage != null &&
+                  allRecipes.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 16, 18, 28),
+                    child: Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: AppColors.blush,
+                        borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                      ),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.wifi_off_rounded,
+                            size: 46,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            recipeProvider!.errorMessage!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          ElevatedButton(
+                            onPressed: () => recipeProvider.load(),
+                            child: const Text('Coba Lagi'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (_hasActiveFilter) ...[
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
@@ -462,10 +570,14 @@ class _RecipesScreenState extends State<RecipesScreen> {
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              'Coba ubah kata kunci atau reset filter kategori.',
+                            Text(
+                              _selectedShortcut ==
+                                          ExploreShortcutType.readyFromPantry &&
+                                      ownedNames.isEmpty
+                                  ? 'Tambahkan bahan di tab Bahan terlebih dahulu untuk melihat resep yang siap dimasak.'
+                                  : 'Coba ubah kata kunci atau reset filter kategori.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 13,
                               ),
@@ -496,6 +608,10 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           final recipe = filtered[index];
                           return ExploreRecipeCard(
                             recipe: recipe,
+                            matchPercent:
+                                _computeMatchPercent(recipe, ownedNames),
+                            isFavorite:
+                                recipeProvider?.isFavorite(recipe.id) ?? false,
                             onTap: () =>
                                 _openRecipePreview(recipe, ownedNames),
                           );
@@ -505,7 +621,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     ),
                   ),
               ] else ...[
-                for (final sectionTitle in DummyExploreData.sectionOrder) ...[
+                for (final sectionTitle in sections) ...[
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
@@ -521,7 +637,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ),
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
-                    sliver: _buildSectionGrid(sectionTitle, ownedNames),
+                    sliver: _buildSectionGrid(
+                      sectionTitle,
+                      allRecipes,
+                      ownedNames,
+                      recipeProvider,
+                    ),
                   ),
                 ],
                 const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -535,10 +656,12 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
   SliverGrid _buildSectionGrid(
     String sectionTitle,
-    List<String>? ownedNames,
+    List<Recipe> allRecipes,
+    List<String> ownedNames,
+    RecipeProvider? recipeProvider,
   ) {
-    final sectionItems = DummyExploreData.recipes
-        .where((recipe) => recipe.sectionTitle == sectionTitle)
+    final sectionItems = allRecipes
+        .where((recipe) => (recipe.category ?? 'Menu Pilihan') == sectionTitle)
         .toList();
 
     return SliverGrid(
@@ -553,6 +676,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
           final recipe = sectionItems[index];
           return ExploreRecipeCard(
             recipe: recipe,
+            matchPercent: _computeMatchPercent(recipe, ownedNames),
+            isFavorite: recipeProvider?.isFavorite(recipe.id) ?? false,
             onTap: () => _openRecipePreview(recipe, ownedNames),
           );
         },
@@ -588,7 +713,7 @@ class _ExploreSearchBar extends StatelessWidget {
       textInputAction: TextInputAction.search,
       style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
-        hintText: 'Cari resep, mis. Puding, Tempe...',
+        hintText: 'Cari resep, mis. Nasi Goreng, Tempe...',
         hintStyle: const TextStyle(
           color: AppColors.textSecondary,
           fontSize: 14,
@@ -707,7 +832,6 @@ class _TagFilterRow extends StatelessWidget {
   }
 }
 
-/// Ikon 3 garis filter bertingkat rata kiri sesuai desain `Explore Page.png`.
 class _FilterBarsPainter extends CustomPainter {
   const _FilterBarsPainter({required this.color});
 

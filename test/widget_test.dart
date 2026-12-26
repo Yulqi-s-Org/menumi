@@ -1,4 +1,4 @@
-import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -8,8 +8,9 @@ import 'package:provider/provider.dart';
 import 'package:menumi/core/constants.dart';
 import 'package:menumi/core/ingredient_matcher.dart';
 import 'package:menumi/core/theme.dart';
-import 'package:menumi/data/dummy_ingredients_data.dart';
+import 'package:menumi/models/meal_plan.dart';
 import 'package:menumi/models/pantry_item.dart';
+import 'package:menumi/models/recipe.dart';
 import 'package:menumi/models/recipe_detail_data.dart';
 import 'package:menumi/providers/auth_provider.dart';
 import 'package:menumi/providers/meal_plan_provider.dart';
@@ -27,14 +28,18 @@ import 'package:menumi/screens/recipes/recipes_screen.dart';
 import 'package:menumi/widgets/menumi_logo.dart';
 
 class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
-  String _name = 'Wahyu Bubut';
+  String _name = 'Rani Putri';
   String? lastResetEmail;
+  String? lastUpdatedPassword;
 
   @override
   String get displayName => _name;
 
   @override
-  String get email => 'wahyu.bubut@email.com';
+  String get email => 'rani@example.com';
+
+  @override
+  String? get avatarUrl => null;
 
   @override
   bool get isLoggedIn => true;
@@ -53,6 +58,20 @@ class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
   }
 
   @override
+  Future<bool> updatePassword(String newPassword) async {
+    lastUpdatedPassword = newPassword;
+    return true;
+  }
+
+  @override
+  Future<bool> updateAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    return true;
+  }
+
+  @override
   Future<bool> resetPassword(String email) async {
     lastResetEmail = email.trim();
     return true;
@@ -61,6 +80,147 @@ class _FakeAuthProvider extends ChangeNotifier implements AuthProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+List<Recipe> _sampleRecipes() => const [
+      Recipe(
+        id: 'r-nasgor',
+        title: 'Nasi Goreng Telur',
+        description: 'Nasi goreng rumahan cepat dan gurih.',
+        cookTime: 15,
+        servings: 2,
+        category: 'Olahan Nasi & Mie',
+        tags: ['Olahan Nasi', 'Cepat & Praktis', 'Favorit'],
+        suitableMealTypes: ['breakfast', 'lunch', 'dinner'],
+        steps: ['Tumis bawang.', 'Orak-arik telur.', 'Masukkan nasi dan kecap.'],
+        ingredients: [
+          RecipeIngredient(
+            id: 'i1',
+            recipeId: 'r-nasgor',
+            name: 'nasi',
+            quantityText: '2 piring',
+          ),
+          RecipeIngredient(
+            id: 'i2',
+            recipeId: 'r-nasgor',
+            name: 'telur',
+            quantityText: '2 butir',
+          ),
+          RecipeIngredient(
+            id: 'i3',
+            recipeId: 'r-nasgor',
+            name: 'garam',
+            quantityText: 'secukupnya',
+          ),
+          RecipeIngredient(
+            id: 'i4',
+            recipeId: 'r-nasgor',
+            name: 'terasi',
+            quantityText: '1 sdt',
+          ),
+        ],
+      ),
+      Recipe(
+        id: 'r-tempe',
+        title: 'Tempe Bacem Manis',
+        description: 'Tempe ungkep bumbu ketumbar dan gula merah.',
+        cookTime: 35,
+        servings: 4,
+        category: 'Tanpa Daging Tapi Ada Protein!',
+        tags: ['Tinggi Protein', 'Makanan Diet', 'Menu Hemat Anak Kos'],
+        suitableMealTypes: ['lunch', 'dinner'],
+        steps: ['Ungkep tempe dengan bumbu.', 'Goreng sebentar.'],
+        ingredients: [
+          RecipeIngredient(
+            id: 'i5',
+            recipeId: 'r-tempe',
+            name: 'tempe',
+            quantityText: '1 papan',
+          ),
+          RecipeIngredient(
+            id: 'i6',
+            recipeId: 'r-tempe',
+            name: 'kecap manis',
+            quantityText: '2 sdm',
+          ),
+        ],
+      ),
+      Recipe(
+        id: 'r-sup',
+        title: 'Sup Kentang Wortel',
+        description: 'Sup bening hangat rendah kalori.',
+        cookTime: 20,
+        servings: 3,
+        category: 'Sayur & Kuah Segar',
+        tags: ['Menu Kentang', 'Menu Wortel', 'Rendah Kalori'],
+        suitableMealTypes: ['lunch', 'dinner'],
+        steps: ['Rebus kentang dan wortel sampai empuk.'],
+        ingredients: [
+          RecipeIngredient(
+            id: 'i7',
+            recipeId: 'r-sup',
+            name: 'kentang',
+            quantityText: '2 buah',
+          ),
+          RecipeIngredient(
+            id: 'i8',
+            recipeId: 'r-sup',
+            name: 'wortel',
+            quantityText: '2 buah',
+          ),
+        ],
+      ),
+    ];
+
+List<PantryItem> _samplePantryItems() => const [
+      PantryItem(
+        id: 'p1',
+        userId: 'u1',
+        name: 'Telur Ayam',
+        quantity: 5,
+        unit: 'butir',
+        category: 'Protein',
+      ),
+      PantryItem(
+        id: 'p2',
+        userId: 'u1',
+        name: 'Nasi Putih',
+        quantity: 2,
+        unit: 'piring',
+        category: 'Karbohidrat',
+      ),
+      PantryItem(
+        id: 'p3',
+        userId: 'u1',
+        name: 'Bawang Merah',
+        quantity: 5,
+        unit: 'siung',
+        category: 'Bumbu',
+      ),
+      PantryItem(
+        id: 'p4',
+        userId: 'u1',
+        name: 'Wortel',
+        quantity: 2,
+        unit: 'buah',
+        category: 'Sayuran',
+      ),
+      PantryItem(
+        id: 'p5',
+        userId: 'u1',
+        name: 'Kentang',
+        quantity: 3,
+        unit: 'buah',
+        category: 'Karbohidrat',
+      ),
+      PantryItem(
+        id: 'p6',
+        userId: 'u1',
+        name: 'Tempe',
+        quantity: 1,
+        unit: 'potong',
+        category: 'Protein',
+      ),
+    ];
 
 void main() {
   group('AuthValidators', () {
@@ -110,20 +270,94 @@ void main() {
     });
   });
 
-  group('UI Components (Tahap 1 & 2)', () {
-    testWidgets('MenumiLogo merender aset logo.svg', (tester) async {
+  group('IngredientMatcher', () {
+    test('mencocokkan sinonim dan variasi bahan Indonesia', () {
+      expect(
+        IngredientMatcher.isIngredientMatch('telur', 'Telur Ayam'),
+        isTrue,
+      );
+      expect(IngredientMatcher.isIngredientMatch('telur', 'telor'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('ayam', 'Dada Ayam'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('nasi', 'Nasi Putih'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('tahu', 'Tahu Putih'), isTrue);
+      expect(
+        IngredientMatcher.isIngredientMatch('cabai merah', 'Cabe Merah'),
+        isTrue,
+      );
+      expect(IngredientMatcher.isIngredientMatch('serai', 'Sereh'), isTrue);
+      expect(IngredientMatcher.isIngredientMatch('kol', 'Kubis'), isTrue);
+      expect(
+        IngredientMatcher.isIngredientMatch('ikan', 'Ikan Kembung'),
+        isTrue,
+      );
+      expect(IngredientMatcher.isIngredientMatch('sawi', 'Sawi Hijau'), isTrue);
+    });
+
+    test('mencegah false positive untuk bahan berbeda', () {
+      expect(
+        IngredientMatcher.isIngredientMatch('bawang merah', 'bawang putih'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('daun bawang', 'bawang merah'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('bawang bombay', 'bawang merah'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('cabai merah', 'cabai rawit'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('gula', 'gula merah'),
+        isFalse,
+      );
+      expect(
+        IngredientMatcher.isIngredientMatch('kacang tanah', 'kacang panjang'),
+        isFalse,
+      );
+      expect(IngredientMatcher.isIngredientMatch('tahu', 'tauge'), isFalse);
+      expect(
+        IngredientMatcher.isIngredientMatch('tomat', 'saus tomat'),
+        isFalse,
+      );
+    });
+
+    test('menghitung alwaysAvailableIngredients sebagai tersedia', () {
+      final summary = IngredientMatcher.evaluate(
+        requiredIngredients: [
+          'telur',
+          'nasi',
+          'garam',
+          'minyak goreng',
+          'kecap manis',
+        ],
+        ownedIngredients: ['Telur Ayam', 'Nasi Putih'],
+      );
+      expect(summary.matchedIngredients, ['telur', 'nasi']);
+      expect(summary.pantryBasicIngredients, ['garam', 'minyak goreng']);
+      expect(summary.missingIngredients, ['kecap manis']);
+      expect(summary.matchPercent, 80);
+    });
+  });
+
+  group('UI Components & Live Onboarding Flows', () {
+    testWidgets('MenumiLogo merender aset logo_menumi.png', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
           home: const Scaffold(body: Center(child: MenumiLogo())),
         ),
       );
-      expect(find.byType(SvgPicture), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
     });
 
     testWidgets(
-      'MainShell menampilkan urutan tab Figma: Home, Explore, Bahan, Jadwal, Profil',
+      'MainShell menampilkan urutan tab Figma dan highlight Bahan saat pantry kosong',
       (tester) async {
+        final pantry = PantryProvider(initialLoaded: true);
         final router = GoRouter(
           initialLocation: '/home',
           routes: [
@@ -182,45 +416,62 @@ void main() {
         addTearDown(router.dispose);
 
         await tester.pumpWidget(
-          MaterialApp.router(
-            theme: AppTheme.light,
-            routerConfig: router,
-            builder: (context, child) {
-              // ignore: deprecated_member_use
-              return MaterialUiCompatibilityBridge(child: child!);
-            },
+          ChangeNotifierProvider<PantryProvider>.value(
+            value: pantry,
+            child: MaterialApp.router(
+              theme: AppTheme.light,
+              routerConfig: router,
+              builder: (context, child) {
+                // ignore: deprecated_member_use
+                return MaterialUiCompatibilityBridge(child: child!);
+              },
+            ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('TAB_HOME'), findsOneWidget);
+        // Label teks pendek bottom nav tampil jelas
+        expect(find.text('Home'), findsOneWidget);
+        expect(find.text('Explore'), findsOneWidget);
+        expect(find.text('Bahan'), findsOneWidget);
+        expect(find.text('Jadwal'), findsOneWidget);
+        expect(find.text('Profil'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Explore'));
-        await tester.pumpAndSettle();
-        expect(find.text('TAB_EXPLORE'), findsOneWidget);
+        // Highlight muncul saat di Home & pantry masih kosong
+        expect(find.byKey(const Key('nav_bahan_highlight')), findsOneWidget);
 
         await tester.tap(find.byTooltip('Bahan'));
         await tester.pumpAndSettle();
         expect(find.text('TAB_BAHAN'), findsOneWidget);
+        // Hilang saat berada di tab Bahan
+        expect(find.byKey(const Key('nav_bahan_highlight')), findsNothing);
 
-        await tester.tap(find.byTooltip('Jadwal'));
+        // Tambah bahan -> kembali ke Home -> highlight tidak lagi muncul
+        await pantry.addItem(_samplePantryItems().first);
+        await tester.tap(find.byTooltip('Home'));
         await tester.pumpAndSettle();
-        expect(find.text('TAB_JADWAL'), findsOneWidget);
-
-        await tester.tap(find.byTooltip('Profil'));
-        await tester.pumpAndSettle();
-        expect(find.text('TAB_PROFIL'), findsOneWidget);
+        expect(find.text('TAB_HOME'), findsOneWidget);
+        expect(find.byKey(const Key('nav_bahan_highlight')), findsNothing);
       },
     );
 
     testWidgets(
-      'HomeScreen menampilkan layout Figma dummy tanpa empty state kosong',
+      'HomeScreen menampilkan onboarding user baru & jadwal kosong saat belum ada data',
       (tester) async {
         await initializeDateFormatting('id_ID');
+        final auth = _FakeAuthProvider();
+        final pantry = PantryProvider(initialLoaded: true);
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+        final mealPlans = MealPlanProvider(initialLoaded: true);
 
         await tester.pumpWidget(
-          ChangeNotifierProvider<AuthProvider>(
-            create: (_) => _FakeAuthProvider(),
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
             child: MaterialApp(
               theme: AppTheme.light,
               home: const HomeScreen(),
@@ -229,80 +480,174 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Wahyu Bubut'), findsOneWidget);
-        expect(find.text('Mau Makan Apa Hari Ini?'), findsOneWidget);
-        expect(find.text('Ayam Pulen Chicken Bumbu'), findsOneWidget);
-        expect(find.text('Lihat Rencana Makanmu Hari ini!'), findsOneWidget);
-        expect(find.text('12.00'), findsOneWidget);
+        expect(find.text('Rani Putri'), findsOneWidget);
+        expect(find.byKey(const Key('home_onboarding_card')), findsOneWidget);
+        expect(find.text('Personalisasi Rekomendasi Menumu'), findsOneWidget);
+        expect(find.text('Tambah Bahan Sekarang'), findsOneWidget);
+        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
         expect(
-          find.textContaining('Ringkasan menu hari ini dan rekomendasi resep'),
-          findsNothing,
-        );
-
-        // Scroll ke bawah untuk memastikan banner koleksi tampil tanpa overflow
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pumpAndSettle();
-        expect(
-          find.text('Cuma Punya Nasi? Lihat 10 Resep Ini!'),
+          find.textContaining('Input bahanmu untuk melihat kecocokan resep'),
           findsOneWidget,
         );
-        expect(find.text('Top 10 Makanan Rendah Kalori!'), findsOneWidget);
-
-        // Uji tombol panah carousel untuk berpindah resep
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, 500));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Resep berikutnya'));
-        await tester.pumpAndSettle();
-        expect(find.text('Pasta Panggang Keju Tomat'), findsOneWidget);
+        expect(find.text('Belum ada rencana makan hari ini'), findsOneWidget);
+        expect(find.text('Atur Jadwal'), findsOneWidget);
       },
     );
 
     testWidgets(
-      'RecipesScreen (Explore) mendukung search, chip tag, shortcut, grid 2 kolom & tap kartu',
+      'IngredientsScreen menampilkan panduan kosong + hint FAB lalu menyembunyikannya setelah bahan ditambah',
       (tester) async {
+        final pantry = PantryProvider(initialLoaded: true);
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: const RecipesScreen(),
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const IngredientsScreen(),
+            ),
           ),
         );
         await tester.pumpAndSettle();
 
-        // Bagian utama tampil sesuai Explore Page.png
-        expect(find.text('Makanan Diet'), findsOneWidget);
-        expect(find.text('Menu Kentang'), findsOneWidget);
-        expect(find.text('Menu Wortel'), findsOneWidget);
-        expect(find.text('Siap Masak dari\nBahanmu'), findsOneWidget);
-        expect(find.text('Cobain Bikin Snack Ini!'), findsOneWidget);
-        expect(find.text('Puding Coklat Rumahan'), findsOneWidget);
+        expect(find.text('Total 0 bahan tersedia'), findsOneWidget);
+        expect(find.text('Dapurmu masih kosong'), findsOneWidget);
+        expect(
+          find.byKey(const Key('fab_add_ingredient_hint')),
+          findsOneWidget,
+        );
 
-        // Filter menggunakan chip tag
+        await tester.tap(find.byTooltip('Tambah bahan'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Nama Bahan'),
+          'Telur Ayam',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Jumlah'),
+          '5',
+        );
+        await tester.tap(find.text('Tambah'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Total 1 bahan tersedia'), findsOneWidget);
+        expect(find.text('Telur Ayam'), findsOneWidget);
+        expect(find.byKey(const Key('fab_add_ingredient_hint')), findsNothing);
+        expect(find.text('Dapurmu masih kosong'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'IngredientsScreen menampilkan filter, expand, dan rekomendasi resep real',
+      (tester) async {
+        final pantry = PantryProvider(initialItems: _samplePantryItems());
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const IngredientsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Total 6 bahan tersedia'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Selengkapnya (1 bahan lainnya)'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text('Selengkapnya (1 bahan lainnya)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tempe'), findsOneWidget);
+
+        await tester.scrollUntilVisible(
+          find.text('Yang Anda Bisa Buat'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'RecipesScreen (Explore) mendukung search, tag, Favorit Saya, dan preview sheet',
+      (tester) async {
+        final pantry = PantryProvider(initialItems: _samplePantryItems());
+        final recipes = RecipeProvider(
+          initialRecipes: _sampleRecipes(),
+          initialFavoriteIds: {'r-tempe'},
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              home: const RecipesScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tempe Bacem Manis'), findsOneWidget);
+
+        // Filter tag Menu Kentang (saat masih di bagian atas layar)
         await tester.tap(find.text('Menu Kentang'));
         await tester.pumpAndSettle();
-        expect(find.text('Sup Kentang Wortel Bening'), findsOneWidget);
-        expect(find.text('Puding Coklat Rumahan'), findsNothing);
-
-        // Reset filter
-        await tester.tap(find.text('Reset'));
-        await tester.pumpAndSettle();
-        expect(find.text('Cobain Bikin Snack Ini!'), findsOneWidget);
-
-        // Filter menggunakan shortcut lingkaran
-        await tester.tap(find.text('Cepat & Praktis\n(< 20 Menit)'));
-        await tester.pumpAndSettle();
-        expect(find.text('Puding Coklat Rumahan'), findsOneWidget);
-        expect(find.text('Pie Susu Lembut'), findsNothing);
+        expect(find.text('Sup Kentang Wortel'), findsOneWidget);
+        expect(find.text('Nasi Goreng Telur'), findsNothing);
 
         await tester.tap(find.text('Reset'));
         await tester.pumpAndSettle();
 
-        // Filter menggunakan search bar lokal
+        // Filter tag Favorit Saya
+        await tester.drag(find.byType(ListView).first, const Offset(-500, 0));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Favorit Saya'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Favorit Saya'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tempe Bacem Manis'), findsOneWidget);
+        expect(find.text('Sup Kentang Wortel'), findsNothing);
+
+        await tester.tap(find.text('Reset'));
+        await tester.pumpAndSettle();
+
+        // Pastikan Nasi Goreng Telur tampil di section-nya
+        await tester.scrollUntilVisible(
+          find.text('Nasi Goreng Telur'),
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
+
+        // Kembali ke atas lewat fling lalu uji search bar
+        await tester.fling(
+          find.byType(CustomScrollView),
+          const Offset(0, 900),
+          2000,
+        );
+        await tester.pumpAndSettle();
+
         await tester.enterText(find.byType(TextField), 'Tempe');
         await tester.pumpAndSettle();
         expect(find.text('Tempe Bacem Manis'), findsOneWidget);
-        expect(find.text('Puding Coklat Rumahan'), findsNothing);
+        expect(find.text('Nasi Goreng Telur'), findsNothing);
 
-        // Tap kartu resep membuka preview bottom sheet secara aman
         await tester.ensureVisible(find.text('Tempe Bacem Manis'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Tempe Bacem Manis'));
@@ -314,284 +659,55 @@ void main() {
     );
 
     testWidgets(
-      'IngredientsScreen mendukung header total, filter, expand, CRUD lokal & Yang Anda Bisa Buat',
+      'MealPlanScreen mulai kosong di hari ini, mendukung tambah & hapus jadwal real',
       (tester) async {
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+        final mealPlans = MealPlanProvider(initialLoaded: true);
+
         await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: const IngredientsScreen(),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Header & daftar awal 5 bahan + tombol Selengkapnya (7 bahan lainnya)
-        expect(find.text('Bahan Saya'), findsOneWidget);
-        expect(find.text('Total 12 bahan tersedia'), findsOneWidget);
-        expect(find.text('Telur Ayam'), findsOneWidget);
-
-        // Expand daftar bahan
-        await tester.scrollUntilVisible(
-          find.text('Selengkapnya (7 bahan lainnya)'),
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Selengkapnya (7 bahan lainnya)'), findsOneWidget);
-        await tester.tap(find.text('Selengkapnya (7 bahan lainnya)'));
-        await tester.pumpAndSettle();
-
-        await tester.scrollUntilVisible(
-          find.text('Tampilkan lebih sedikit'),
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Tampilkan lebih sedikit'), findsOneWidget);
-
-        // Kembali ke atas lalu filter kategori Protein
-        await tester.scrollUntilVisible(
-          find.text('Protein'),
-          -300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.text('Protein'));
-        await tester.pumpAndSettle();
-        expect(find.text('Dada Ayam'), findsOneWidget);
-        expect(find.text('Nasi Putih'), findsNothing);
-
-        // Kembali ke Semua & uji tambah bahan via FAB '+'
-        await tester.tap(find.text('Semua'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Tambah bahan'));
-        await tester.pumpAndSettle();
-        expect(find.text('Tambah Bahan'), findsOneWidget);
-
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Nama Bahan'),
-          'Cabai Merah',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Jumlah'),
-          '6',
-        );
-        await tester.tap(find.text('Tambah'));
-        await tester.pumpAndSettle();
-        expect(find.text('Total 13 bahan tersedia'), findsOneWidget);
-        expect(find.text('Cabai Merah'), findsOneWidget);
-
-        // Uji hapus bahan secara lokal
-        await tester.tap(find.byTooltip('Hapus Cabai Merah'));
-        await tester.pumpAndSettle();
-        expect(find.text('Total 12 bahan tersedia'), findsOneWidget);
-
-        // Scroll ke bawah untuk memastikan section "Yang Anda Bisa Buat" tampil
-        await tester.scrollUntilVisible(
-          find.text('Nasi Goreng Telur'),
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Yang Anda Bisa Buat'), findsOneWidget);
-        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'MealPlanScreen mendukung pilih hari, tambah menu dummy & hapus item',
-      (tester) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: const MealPlanScreen(),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // Header & data awal Sab 12 Desember 2026 sesuai Jadwal Page.png
-        expect(find.text('Rencana Makan'), findsOneWidget);
-        expect(find.text('Desember 2026'), findsOneWidget);
-        expect(find.text('Sarapan'), findsOneWidget);
-        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
-        expect(find.text('08.00'), findsOneWidget);
-        expect(find.text('Makan Siang'), findsOneWidget);
-        expect(find.text('Ayam Pulen Chicken Bumbu'), findsOneWidget);
-        expect(find.text('12.30'), findsOneWidget);
-
-        // Scroll ke slot kosong Makan Malam dan tambah menu lewat bottom sheet
-        await tester.scrollUntilVisible(
-          find.text('+ Tambah Menu Makan Malam'),
-          250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.text('+ Tambah Menu Makan Malam'));
-        await tester.pumpAndSettle();
-        expect(find.text('Tambah Menu Makan Malam'), findsOneWidget);
-
-        await tester.tap(find.text('Simpan'));
-        await tester.pumpAndSettle();
-        expect(find.text('+ Tambah Menu Makan Malam'), findsNothing);
-
-        // Hapus salah satu item di Sarapan → tombol + Tambah Menu Sarapan muncul
-        await tester.scrollUntilVisible(
-          find.byTooltip('Hapus Nasi Goreng Telur').first,
-          -250,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.byTooltip('Hapus Nasi Goreng Telur').first);
-        await tester.pumpAndSettle();
-        expect(find.text('+ Tambah Menu Sarapan'), findsOneWidget);
-
-        // Pilih hari lain (Jum 11)
-        await tester.tap(find.text('Jum'));
-        await tester.pumpAndSettle();
-        expect(find.text('Omelette Sayur Keju'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'ProfileScreen menampilkan header, 2 kartu statistik, menu, Edit Profil, Tentang, Logout & Hapus Akun',
-      (tester) async {
-        await tester.pumpWidget(
-          ChangeNotifierProvider<AuthProvider>(
-            create: (_) => _FakeAuthProvider(),
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
             child: MaterialApp(
               theme: AppTheme.light,
-              home: const ProfileScreen(),
+              home: const MealPlanScreen(),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        // Header & 2 kartu statistik
-        expect(find.text('Wahyu Bubut'), findsOneWidget);
-        expect(find.text('wahyu.bubut@email.com'), findsOneWidget);
-        expect(find.text('12'), findsOneWidget);
-        expect(find.text('Bahan Tersedia'), findsOneWidget);
-        expect(find.text('5'), findsOneWidget);
-        expect(find.text('Menu Terjadwal'), findsOneWidget);
+        expect(find.text('+ Tambah Menu Sarapan'), findsOneWidget);
+        expect(find.text('+ Tambah Menu Makan Siang'), findsOneWidget);
+        expect(find.text('+ Tambah Menu Makan Malam'), findsOneWidget);
 
-        // Uji Edit Profil secara lokal
-        await tester.tap(find.text('Edit Profil'));
+        await tester.tap(find.text('+ Tambah Menu Sarapan'));
         await tester.pumpAndSettle();
-        await tester.enterText(
-          find.widgetWithText(TextFormField, 'Nama Tampilan'),
-          'Salman Hadi',
-        );
         await tester.tap(find.text('Simpan'));
         await tester.pumpAndSettle();
-        expect(find.text('Salman Hadi'), findsOneWidget);
 
-        // Uji Tentang Aplikasi dialog
-        await tester.tap(find.text('Tentang Aplikasi'));
-        await tester.pumpAndSettle();
-        expect(find.text('Versi 1.0.0'), findsOneWidget);
-        await tester.tap(find.text('Tutup'));
-        await tester.pumpAndSettle();
+        expect(mealPlans.totalCount, 1);
+        expect(find.text('+ Tambah Menu Sarapan'), findsNothing);
+        expect(find.text('Nasi Goreng Telur'), findsOneWidget);
 
-        // Tunggu SnackBar dari Edit Profil hilang sebelum menekan tombol di bawah
-        await tester.pump(const Duration(seconds: 5));
+        await tester.tap(find.byTooltip('Hapus Nasi Goreng Telur'));
         await tester.pumpAndSettle();
-
-        // Uji dialog Logout & Hapus Akun terbuka aman
-        await tester.scrollUntilVisible(
-          find.text('Hapus Akun'),
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.tap(find.text('Keluar (Logout)'));
-        await tester.pumpAndSettle();
-        expect(find.text('Keluar?'), findsOneWidget);
-        await tester.tap(find.text('Batal'));
-        await tester.pumpAndSettle();
-
-        await tester.tap(find.text('Hapus Akun'));
-        await tester.pumpAndSettle();
-        expect(find.text('Hapus akun permanen?'), findsOneWidget);
-        await tester.tap(find.text('Batal'));
-        await tester.pumpAndSettle();
+        expect(mealPlans.totalCount, 0);
+        expect(find.text('+ Tambah Menu Sarapan'), findsOneWidget);
       },
     );
-  });
 
-  group('IngredientMatcher', () {
-    test('mencocokkan sinonim dan variasi bahan Indonesia', () {
-      expect(IngredientMatcher.isIngredientMatch('telur', 'Telur Ayam'), isTrue);
-      expect(IngredientMatcher.isIngredientMatch('telur', 'telor'), isTrue);
-      expect(IngredientMatcher.isIngredientMatch('ayam', 'Dada Ayam'), isTrue);
-      expect(IngredientMatcher.isIngredientMatch('nasi', 'Nasi Putih'), isTrue);
-      expect(IngredientMatcher.isIngredientMatch('tahu', 'Tahu Putih'), isTrue);
-      expect(
-        IngredientMatcher.isIngredientMatch('cabai merah', 'Cabe Merah'),
-        isTrue,
-      );
-      expect(IngredientMatcher.isIngredientMatch('serai', 'Sereh'), isTrue);
-      expect(IngredientMatcher.isIngredientMatch('kol', 'Kubis'), isTrue);
-      expect(
-        IngredientMatcher.isIngredientMatch('ikan', 'Ikan Kembung'),
-        isTrue,
-      );
-      expect(IngredientMatcher.isIngredientMatch('sawi', 'Sawi Hijau'), isTrue);
-    });
-
-    test('mencegah false positive untuk bahan berbeda', () {
-      expect(
-        IngredientMatcher.isIngredientMatch('bawang merah', 'bawang putih'),
-        isFalse,
-      );
-      expect(
-        IngredientMatcher.isIngredientMatch('daun bawang', 'bawang merah'),
-        isFalse,
-      );
-      expect(
-        IngredientMatcher.isIngredientMatch('bawang bombay', 'bawang merah'),
-        isFalse,
-      );
-      expect(
-        IngredientMatcher.isIngredientMatch('cabai merah', 'cabai rawit'),
-        isFalse,
-      );
-      expect(IngredientMatcher.isIngredientMatch('gula', 'gula merah'), isFalse);
-      expect(
-        IngredientMatcher.isIngredientMatch('kacang tanah', 'kacang panjang'),
-        isFalse,
-      );
-      expect(IngredientMatcher.isIngredientMatch('tahu', 'tauge'), isFalse);
-      expect(
-        IngredientMatcher.isIngredientMatch('tomat', 'saus tomat'),
-        isFalse,
-      );
-    });
-
-    test('menghitung alwaysAvailableIngredients sebagai tersedia', () {
-      final summary = IngredientMatcher.evaluate(
-        requiredIngredients: ['telur', 'nasi', 'garam', 'minyak goreng', 'kecap manis'],
-        ownedIngredients: ['Telur Ayam', 'Nasi Putih'],
-      );
-      expect(summary.matchedIngredients, ['telur', 'nasi']);
-      expect(summary.pantryBasicIngredients, ['garam', 'minyak goreng']);
-      expect(summary.missingIngredients, ['kecap manis']);
-      expect(summary.matchPercent, 80);
-    });
-  });
-
-  group('Integrasi Fitur Baru', () {
     testWidgets(
-      'RecipeDetailScreen menampilkan status bahan via IngredientMatcher dan menambahkan ke MealPlanProvider',
+      'RecipeDetailScreen menampilkan takaran bahan via IngredientMatcher & menambah ke MealPlanProvider',
       (tester) async {
-        final pantry = PantryProvider(useDummyData: true);
-        final recipes = RecipeProvider(useDummyData: true);
-        final mealPlans = MealPlanProvider(useDummyData: true);
-        final initialCount = mealPlans.totalCount;
-
-        const detail = RecipeDetailData(
-          id: 'test-nasgor',
-          title: 'Nasi Goreng Telur Uji',
-          description: 'Resep uji coba untuk verifikasi detail dan jadwal.',
-          cookTimeMinutes: 15,
-          servings: 2,
-          ingredients: ['telur', 'nasi', 'garam', 'terasi'],
-          steps: ['Tumis bumbu.', 'Masukkan nasi dan telur.'],
-          fallbackColor: AppColors.primary,
-          icon: Icons.rice_bowl_rounded,
-          category: 'Olahan Nasi & Mie',
+        final pantry = PantryProvider(
+          initialItems: _samplePantryItems().take(2).toList(),
         );
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+        final mealPlans = MealPlanProvider(initialLoaded: true);
+
+        final detail = RecipeDetailData.fromRecipe(_sampleRecipes().first);
 
         await tester.pumpWidget(
           MultiProvider(
@@ -602,8 +718,8 @@ void main() {
             ],
             child: MaterialApp(
               theme: AppTheme.light,
-              home: const RecipeDetailScreen(
-                recipeId: 'test-nasgor',
+              home: RecipeDetailScreen(
+                recipeId: detail.id,
                 initialRecipe: detail,
               ),
             ),
@@ -611,28 +727,28 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // "telur" & "nasi" cocok dengan "Telur Ayam" & "Nasi Putih" di dummy pantry
         expect(find.text('Cocok 75%'), findsOneWidget);
         expect(find.text('3/4 siap'), findsOneWidget);
+        expect(find.text('nasi (2 piring)'), findsOneWidget);
+        expect(find.text('telur (2 butir)'), findsOneWidget);
         expect(find.text('Bahan dasar'), findsOneWidget);
         expect(find.text('Kurang 1: terasi'), findsOneWidget);
 
-        // Tambah ke Jadwal Makan
         await tester.tap(find.text('Tambah ke Jadwal Makan'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Simpan'));
         await tester.pumpAndSettle();
 
-        expect(mealPlans.totalCount, initialCount + 1);
+        expect(mealPlans.totalCount, 1);
       },
     );
 
     testWidgets(
-      'ProfileScreen sinkron dengan perubahan PantryProvider',
+      'ProfileScreen menampilkan 0 untuk user baru, sinkron saat data berubah, & Edit Profil berjalan',
       (tester) async {
         final auth = _FakeAuthProvider();
-        final pantry = PantryProvider(useDummyData: true);
-        final mealPlans = MealPlanProvider(useDummyData: true);
+        final pantry = PantryProvider(initialLoaded: true);
+        final mealPlans = MealPlanProvider(initialLoaded: true);
 
         await tester.pumpWidget(
           MultiProvider(
@@ -648,19 +764,66 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('12'), findsOneWidget);
 
-        await pantry.addItem(
-          const DummyIngredientItem(
-            id: 'sync-1',
-            name: 'Kemiri',
-            quantity: 3,
-            unit: 'buah',
-            category: 'Bumbu',
+        expect(find.text('Rani Putri'), findsOneWidget);
+        expect(find.text('rani@example.com'), findsOneWidget);
+        expect(find.text('0'), findsNWidgets(2));
+
+        await pantry.addItem(_samplePantryItems().first);
+        await mealPlans.addEntry(
+          MealPlan(
+            id: 'mp-1',
+            userId: 'u1',
+            recipeId: 'r-nasgor',
+            date: DateTime.now(),
+            mealType: MealType.breakfast,
+            recipe: _sampleRecipes().first,
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('13'), findsOneWidget);
+        expect(find.text('1'), findsNWidgets(2));
+
+        await tester.tap(find.text('Edit Profil'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Nama Tampilan'),
+          'Salman Hadi',
+        );
+        await tester.tap(find.text('Simpan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Salman Hadi'), findsOneWidget);
+
+        // Tunggu SnackBar hilang sebelum membuka sheet Ubah Password
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Ubah Password'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Password Baru'),
+          'Baru1234',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Ulangi Password Baru'),
+          'Beda1234',
+        );
+        await tester.tap(find.text('Simpan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Password tidak sama'), findsOneWidget);
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Ulangi Password Baru'),
+          'Baru1234',
+        );
+        await tester.tap(find.text('Simpan'));
+        await tester.pumpAndSettle();
+        expect(auth.lastUpdatedPassword, 'Baru1234');
+
+        // Uji clear() saat logout
+        pantry.clear();
+        mealPlans.clear();
+        await tester.pumpAndSettle();
+        expect(find.text('0'), findsNWidgets(2));
       },
     );
 

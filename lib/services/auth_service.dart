@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Semua akses Supabase Auth ada di sini, supaya UI dan provider
@@ -43,6 +45,40 @@ class AuthService {
     await _auth.updateUser(
       UserAttributes(data: {'name': name.trim()}),
     );
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    await _auth.updateUser(UserAttributes(password: newPassword));
+  }
+
+  Future<String> uploadAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) async {
+    final userId = _auth.currentUser?.id;
+    if (userId == null) {
+      throw const AuthException('Sesi tidak ditemukan. Silakan login ulang.');
+    }
+    final cleanExt = extension.replaceAll('.', '').toLowerCase();
+    final safeExt = (cleanExt == 'png' || cleanExt == 'webp') ? cleanExt : 'jpg';
+    final contentType = safeExt == 'png'
+        ? 'image/png'
+        : (safeExt == 'webp' ? 'image/webp' : 'image/jpeg');
+    final storagePath = '$userId/avatar.$safeExt';
+
+    await _client.storage.from('avatars').uploadBinary(
+          storagePath,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: true,
+            contentType: contentType,
+          ),
+        );
+
+    final baseUrl = _client.storage.from('avatars').getPublicUrl(storagePath);
+    final bustedUrl = '$baseUrl?v=${DateTime.now().millisecondsSinceEpoch}';
+    await _auth.updateUser(UserAttributes(data: {'avatar_url': bustedUrl}));
+    return bustedUrl;
   }
 
   Future<void> resetPassword(String email) async {

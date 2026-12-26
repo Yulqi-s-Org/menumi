@@ -3,8 +3,9 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/explore_catalog.dart';
 import '../../core/provider_helpers.dart';
-import '../../data/dummy_meal_plan_data.dart';
+import '../../models/meal_plan.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/meal_plan_provider.dart';
 import '../../providers/recipe_provider.dart';
@@ -12,9 +13,8 @@ import '../../widgets/add_meal_plan_sheet.dart';
 import '../../widgets/food_photo.dart';
 import '../recipes/recipe_detail_screen.dart';
 
-/// Halaman Rencana Makan / Meal Plan sesuai desain `figma/Jadwal Page.png`.
-/// Menggunakan [MealPlanProvider] bila tersedia agar tersinkron dengan
-/// Detail Resep, Home, dan statistik Profil.
+/// Halaman Rencana Makan / Meal Plan sesuai desain `figma/Jadwal Page.png`,
+/// terhubung penuh ke [MealPlanProvider] & Supabase.
 class MealPlanScreen extends StatefulWidget {
   const MealPlanScreen({super.key});
 
@@ -24,15 +24,6 @@ class MealPlanScreen extends StatefulWidget {
 
 class _MealPlanScreenState extends State<MealPlanScreen> {
   static const _shortDays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-  static const _fullDays = [
-    'Senin',
-    'Selasa',
-    'Rabu',
-    'Kamis',
-    'Jumat',
-    'Sabtu',
-    'Minggu',
-  ];
   static const _months = [
     'Januari',
     'Februari',
@@ -50,52 +41,47 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
   late DateTime _weekStart;
   late DateTime _selectedDate;
-  late List<DummyMealPlanEntry> _localEntries;
+  final List<MealPlan> _localEntries = [];
 
   @override
   void initState() {
     super.initState();
-    if (AppConstants.useDummyData) {
-      _weekStart = DummyMealPlanData.initialWeekStart;
-      _selectedDate = DummyMealPlanData.initialSelectedDate;
-    } else {
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _weekStart = _selectedDate.subtract(
-        Duration(days: _selectedDate.weekday - 1),
-      );
-    }
-    _localEntries = List<DummyMealPlanEntry>.from(
-      DummyMealPlanData.initialEntries(),
+    final now = DateTime.now();
+    _selectedDate = DateTime(now.year, now.month, now.day);
+    _weekStart = _selectedDate.subtract(
+      Duration(days: _selectedDate.weekday - 1),
     );
   }
 
   List<DateTime> get _weekDates =>
       List.generate(7, (i) => _weekStart.add(Duration(days: i)));
 
-  String get _selectedDateKey => DummyMealPlanData.formatDateKey(_selectedDate);
+  String get _selectedDateKey => MealPlan.formatDbDate(_selectedDate);
+
+  bool get _isTodaySelected {
+    final now = DateTime.now();
+    return _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+  }
 
   String _monthYearLabel(DateTime date) =>
       '${_months[date.month - 1]} ${date.year}';
 
-  String _fullDateLabel(DateTime date) =>
-      '${_fullDays[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]} ${date.year}';
-
-  List<DummyMealPlanEntry> _currentEntries(MealPlanProvider? provider) =>
+  List<MealPlan> _currentEntries(MealPlanProvider? provider) =>
       provider?.entries ?? _localEntries;
 
-  bool _hasMealsOnDate(DateTime date, List<DummyMealPlanEntry> entries) {
-    final key = DummyMealPlanData.formatDateKey(date);
+  bool _hasMealsOnDate(DateTime date, List<MealPlan> entries) {
+    final key = MealPlan.formatDbDate(date);
     return entries.any((e) => e.dateKey == key);
   }
 
-  List<DummyMealPlanEntry> _entriesForSlot(
-    MealSlotType slot,
-    List<DummyMealPlanEntry> entries,
-  ) {
-    return entries
-        .where((e) => e.dateKey == _selectedDateKey && e.slot == slot)
+  List<MealPlan> _entriesForSlot(MealType slot, List<MealPlan> entries) {
+    final list = entries
+        .where((e) => e.dateKey == _selectedDateKey && e.mealType == slot)
         .toList();
+    list.sort((a, b) => a.effectiveTime.compareTo(b.effectiveTime));
+    return list;
   }
 
   void _shiftWeek(int weekDelta) {
@@ -105,15 +91,25 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     });
   }
 
-  void _openEntryDetail(DummyMealPlanEntry entry) {
-    final recipeProvider = maybeRead<RecipeProvider>(context);
-    final detail = recipeProvider?.findById(entry.recipe.id) ??
-        RecipeDetailData.fromMealPlanOption(entry.recipe);
-    openRecipeDetail(context, detail);
+  void _jumpToToday() {
+    final now = DateTime.now();
+    setState(() {
+      _selectedDate = DateTime(now.year, now.month, now.day);
+      _weekStart = _selectedDate.subtract(
+        Duration(days: _selectedDate.weekday - 1),
+      );
+    });
   }
 
-  Future<void> _openAddMenuSheet(MealSlotType slot) async {
-    final created = await showModalBottomSheet<DummyMealPlanEntry>(
+  void _openEntryDetail(MealPlan entry) {
+    final recipeProvider = maybeRead<RecipeProvider>(context);
+    final recipe = entry.recipe ?? recipeProvider?.findById(entry.recipeId);
+    if (recipe == null) return;
+    openRecipeDetail(context, RecipeDetailData.fromRecipe(recipe));
+  }
+
+  Future<void> _openAddMenuSheet(MealType slot) async {
+    final created = await showModalBottomSheet<MealPlan>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.background,
@@ -123,10 +119,8 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
         ),
       ),
       builder: (_) => AddMealPlanSheet(
-        dateKey: _selectedDateKey,
-        dateLabel: _fullDateLabel(_selectedDate),
-        initialSlot: slot,
         initialDate: _selectedDate,
+        initialSlot: slot,
       ),
     );
 
@@ -153,18 +147,19 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     }
 
     if (!mounted) return;
+    final title = created.recipe?.title ?? 'Menu';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '${created.recipe.title} dijadwalkan untuk ${created.slot.label} (${created.scheduledTime}).',
+            '$title dijadwalkan untuk ${created.mealType.label} (${created.effectiveTime}).',
           ),
         ),
       );
   }
 
-  Future<void> _deleteEntry(DummyMealPlanEntry entry) async {
+  Future<void> _deleteEntry(MealPlan entry) async {
     final provider = maybeRead<MealPlanProvider>(context);
     int removedIndex = -1;
 
@@ -192,12 +187,12 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     }
 
     if (!mounted) return;
+    final title = entry.recipe?.title ?? 'Menu';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content:
-              Text('${entry.recipe.title} dihapus dari ${entry.slot.label}.'),
+          content: Text('$title dihapus dari ${entry.mealType.label}.'),
           action: SnackBarAction(
             label: 'Urungkan',
             textColor: AppColors.blush,
@@ -233,7 +228,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 28),
             children: [
-              // Header: Rencana Makan + Bulan/Tahun (dengan navigasi minggu halus)
+              // Header: Rencana Makan + Bulan/Tahun + navigasi minggu
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -283,6 +278,20 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                   ),
                 ],
               ),
+              if (!_isTodaySelected) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: _jumpToToday,
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: const Icon(Icons.today_rounded, size: 16),
+                    label: const Text('Kembali ke Hari Ini'),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Pemilih Minggu (Sen - Min)
@@ -295,7 +304,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                         dayShort: _shortDays[weekDates[i].weekday - 1],
                         dayNumber: weekDates[i].day,
                         isSelected:
-                            DummyMealPlanData.formatDateKey(weekDates[i]) ==
+                            MealPlan.formatDbDate(weekDates[i]) ==
                                 _selectedDateKey,
                         hasMeals: _hasMealsOnDate(weekDates[i], entries),
                         onTap: () =>
@@ -307,16 +316,55 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               ),
               const SizedBox(height: 24),
 
-              // 3 Slot Waktu Makan: Sarapan, Makan Siang, Makan Malam
-              for (final slot in MealSlotType.values) ...[
-                _MealSlotSection(
-                  slot: slot,
-                  entries: _entriesForSlot(slot, entries),
-                  onAddTap: () => _openAddMenuSheet(slot),
-                  onTapEntry: _openEntryDetail,
-                  onDeleteEntry: _deleteEntry,
-                ),
-                const SizedBox(height: 22),
+              if (mealPlanProvider?.isLoading == true && entries.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (mealPlanProvider?.errorMessage != null &&
+                  entries.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.blush,
+                    borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        Icons.wifi_off_rounded,
+                        size: 40,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        mealPlanProvider!.errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(
+                        onPressed: () => mealPlanProvider.load(),
+                        child: const Text('Coba Lagi'),
+                      ),
+                    ],
+                  ),
+                )
+              else ...[
+                // 3 Slot Waktu Makan: Sarapan, Makan Siang, Makan Malam
+                for (final slot in MealType.values) ...[
+                  _MealSlotSection(
+                    slot: slot,
+                    entries: _entriesForSlot(slot, entries),
+                    onAddTap: () => _openAddMenuSheet(slot),
+                    onTapEntry: _openEntryDetail,
+                    onDeleteEntry: _deleteEntry,
+                  ),
+                  const SizedBox(height: 22),
+                ],
               ],
             ],
           ),
@@ -410,11 +458,11 @@ class _MealSlotSection extends StatelessWidget {
     required this.onDeleteEntry,
   });
 
-  final MealSlotType slot;
-  final List<DummyMealPlanEntry> entries;
+  final MealType slot;
+  final List<MealPlan> entries;
   final VoidCallback onAddTap;
-  final ValueChanged<DummyMealPlanEntry> onTapEntry;
-  final ValueChanged<DummyMealPlanEntry> onDeleteEntry;
+  final ValueChanged<MealPlan> onTapEntry;
+  final ValueChanged<MealPlan> onDeleteEntry;
 
   @override
   Widget build(BuildContext context) {
@@ -472,12 +520,17 @@ class _ScheduledMealCard extends StatelessWidget {
     required this.onDelete,
   });
 
-  final DummyMealPlanEntry entry;
+  final MealPlan entry;
   final VoidCallback onTap;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final recipe = entry.recipe;
+    final title = recipe?.title ?? 'Resep';
+    final cookTimeLabel =
+        recipe?.cookTime == null ? '-' : '${recipe!.cookTime} mnt';
+
     return Material(
       color: AppColors.blush,
       borderRadius: BorderRadius.circular(18),
@@ -490,9 +543,10 @@ class _ScheduledMealCard extends StatelessWidget {
             children: [
               FoodPhotoCircle(
                 size: 56,
-                imageUrl: entry.recipe.imageUrl,
-                fallbackColor: entry.recipe.fallbackColor,
-                fallbackIcon: entry.recipe.icon,
+                imageUrl: recipe?.imageUrl,
+                fallbackColor:
+                    ExploreCatalog.fallbackColorForCategory(recipe?.category),
+                fallbackIcon: ExploreCatalog.iconForCategory(recipe?.category),
                 ringColor: AppColors.primary,
                 ringWidth: 1.8,
               ),
@@ -502,7 +556,7 @@ class _ScheduledMealCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      entry.recipe.title,
+                      title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -522,7 +576,7 @@ class _ScheduledMealCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          '${entry.recipe.cookTimeMinutes} mnt',
+                          cookTimeLabel,
                           style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 12.5,
@@ -536,7 +590,7 @@ class _ScheduledMealCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                entry.scheduledTime,
+                entry.effectiveTime,
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 15,
@@ -545,7 +599,7 @@ class _ScheduledMealCard extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               IconButton(
-                tooltip: 'Hapus ${entry.recipe.title}',
+                tooltip: 'Hapus $title',
                 onPressed: onDelete,
                 icon: const Icon(
                   Icons.delete_outline_rounded,

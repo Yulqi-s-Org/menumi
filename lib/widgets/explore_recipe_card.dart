@@ -1,7 +1,9 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
-import '../data/dummy_explore_data.dart';
+import '../core/explore_catalog.dart';
+import '../models/recipe.dart';
 
 /// Kartu resep grid 2 kolom untuk Explore Page sesuai desain `Explore Page.png`
 /// dengan foto penuh, gradasi overlay maroon di bawah, judul putih, dan info ringkas.
@@ -10,13 +12,24 @@ class ExploreRecipeCard extends StatelessWidget {
     super.key,
     required this.recipe,
     required this.onTap,
+    this.matchPercent,
+    this.isFavorite = false,
   });
 
-  final ExploreRecipeItem recipe;
+  final Recipe recipe;
   final VoidCallback onTap;
+  final int? matchPercent;
+  final bool isFavorite;
 
   @override
   Widget build(BuildContext context) {
+    final fallbackColor =
+        ExploreCatalog.fallbackColorForCategory(recipe.category);
+    final fallbackIcon = ExploreCatalog.iconForCategory(recipe.category);
+    final subtitle = matchPercent != null
+        ? 'Cocok $matchPercent% • ${recipe.servingsLabel}'
+        : recipe.servingsLabel;
+
     return Material(
       color: AppColors.blush,
       borderRadius: BorderRadius.circular(16),
@@ -28,8 +41,8 @@ class ExploreRecipeCard extends StatelessWidget {
           children: [
             _RecipeCardImage(
               imageUrl: recipe.imageUrl,
-              fallbackColor: recipe.fallbackColor,
-              fallbackIcon: recipe.icon,
+              fallbackColor: fallbackColor,
+              fallbackIcon: fallbackIcon,
             ),
 
             // Gradasi maroon di bagian bawah agar teks judul terbaca tajam
@@ -48,7 +61,25 @@ class ExploreRecipeCard extends StatelessWidget {
               ),
             ),
 
-            // Badge waktu masak & kecocokan ringkas di sudut kanan atas
+            if (isFavorite)
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Container(
+                  padding: const EdgeInsets.all(5),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withValues(alpha: 0.82),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.favorite_rounded,
+                    size: 13,
+                    color: AppColors.blush,
+                  ),
+                ),
+              ),
+
+            // Badge waktu masak ringkas di sudut kanan atas
             Positioned(
               top: 8,
               right: 8,
@@ -68,7 +99,7 @@ class ExploreRecipeCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      '${recipe.cookTimeMinutes} mnt',
+                      recipe.cookTime == null ? '-' : '${recipe.cookTime} mnt',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10.5,
@@ -102,7 +133,7 @@ class ExploreRecipeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Cocok ${recipe.matchPercent}% • ${recipe.servings} porsi',
+                    subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -164,14 +195,12 @@ class _RecipeCardImage extends StatelessWidget {
       return fallback();
     }
 
-    return Image.network(
-      imageUrl!,
+    return CachedNetworkImage(
+      imageUrl: imageUrl!,
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => fallback(),
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) return child;
-        return fallback();
-      },
+      alignment: Alignment.center,
+      placeholder: (_, _) => fallback(),
+      errorWidget: (_, _, _) => fallback(),
     );
   }
 }

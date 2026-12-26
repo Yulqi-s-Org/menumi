@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,10 +6,11 @@ import 'package:provider/provider.dart';
 
 import '../../app_router.dart';
 import '../../core/constants.dart';
+import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
-import '../../data/dummy_home_data.dart';
-import '../../data/dummy_meal_plan_data.dart';
+import '../../models/meal_plan.dart';
+import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/meal_plan_provider.dart';
@@ -17,8 +19,8 @@ import '../../providers/recipe_provider.dart';
 import '../../widgets/food_photo.dart';
 import '../recipes/recipe_detail_screen.dart';
 
-/// Halaman Home sesuai desain `figma/Home Page.png` yang terhubung ke
-/// [RecipeDetailScreen], [MealPlanProvider], dan [IngredientMatcher].
+/// Halaman Home sesuai desain `figma/Home Page.png`, sepenuhnya terhubung
+/// ke Supabase live melalui [PantryProvider], [RecipeProvider], dan [MealPlanProvider].
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -27,18 +29,16 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  static const _initialHeroIndex = 2;
-
   late final PageController _heroPageController;
-  int _activeHeroIndex = _initialHeroIndex;
-  HomeFeaturedRecipe? _selectedFeaturedOverride;
-  String? _selectedFeaturedRecipeId;
+  int _activeHeroIndex = 0;
+  bool _onboardingDismissed = false;
+  MealPlan? _selectedTodayMeal;
 
   @override
   void initState() {
     super.initState();
     _heroPageController = PageController(
-      initialPage: _initialHeroIndex,
+      initialPage: 0,
       viewportFraction: 0.56,
     );
   }
@@ -57,8 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
     return 'Selamat Malam';
   }
 
-  void _goToHeroPage(int targetIndex) {
-    final total = DummyHomeData.heroRecipes.length;
+  void _goToHeroPage(int targetIndex, int total) {
+    if (total <= 0) return;
     final wrapped = (targetIndex % total + total) % total;
     _heroPageController.animateToPage(
       wrapped,
@@ -67,306 +67,631 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showComingSoon(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _refreshAll() async {
+    final pantry = maybeRead<PantryProvider>(context);
+    final recipes = maybeRead<RecipeProvider>(context);
+    final mealPlans = maybeRead<MealPlanProvider>(context);
+    await Future.wait([
+      if (pantry != null) pantry.load(),
+      if (recipes != null) recipes.load(),
+      if (mealPlans != null) mealPlans.load(),
+    ]);
   }
 
-  void _openHeroDetail(int index, HomeHeroRecipe recipe) {
-    openRecipeDetail(
-      context,
-      RecipeDetailData.fromHomeHero(recipe, index),
+  List<_ScoredRecipe> _buildHeroRecipes(
+    List<Recipe> allRecipes,
+    List<String> ownedNames,
+  ) {
+    if (allRecipes.isEmpty) return const [];
+
+    if (ownedNames.isNotEmpty) {
+      final scored = allRecipes.map((recipe) {
+        final summary = IngredientMatcher.evaluate(
+          requiredIngredients: recipe.ingredients.map((i) => i.name).toList(),
+          ownedIngredients: ownedNames,
+        );
+        return _ScoredRecipe(recipe: recipe, summary: summary);
+      }).toList();
+
+      scored.sort((a, b) {
+        final byScore =
+            b.summary!.matchPercent.compareTo(a.summary!.matchPercent);
+        if (byScore != 0) return byScore;
+        return a.summary!.missingIngredients.length.compareTo(
+          b.summary!.missingIngredients.length,
+        );
+      });
+      return scored.take(5).toList();
+    }
+
+    final favoritesFirst = [
+      ...allRecipes.where((r) => r.tags.contains('Favorit')),
+      ...allRecipes.where((r) => !r.tags.contains('Favorit')),
+    ];
+    return favoritesFirst
+        .take(5)
+        .map((r) => _ScoredRecipe(recipe: r, summary: null))
+        .toList();
+  }
+
+  List<_HomeSlotDisplay> _buildTodaySlots(List<MealPlan> todayMeals) {
+    final slots = <_HomeSlotDisplay>[
+      const _HomeSlotDisplay(time: '08.00', mealPlan: null),
+      const _HomeSlotDisplay(time: '12.00', mealPlan: null),
+      const _HomeSlotDisplay(time: '19.00', mealPlan: null),
+    ];
+
+    for (final meal in todayMeals) {
+      final existingIdx = slots.indexWhere(
+        (s) => s.time == meal.effectiveTime,
+      );
+      final entry = _HomeSlotDisplay(
+        time: meal.effectiveTime,
+        mealPlan: meal,
+      );
+      if (existingIdx != -1) {
+        slots[existingIdx] = entry;
+      } else {
+        slots.add(entry);
+      }
+    }
+
+    slots.sort((a, b) => a.time.compareTo(b.time));
+    return slots;
+  }
+
+  void _openNotificationSheet(List<MealPlan> todayMeals) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSizes.radiusXL),
+        ),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Jadwal Makan Hari Ini',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (todayMeals.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Text(
+                      'Belum ada jadwal makan hari ini. Susun menu harianmu supaya lebih teratur.',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 13.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  )
+                else
+                  for (final meal in todayMeals)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.blush,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Text(
+                              meal.effectiveTime,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${meal.mealType.label}: ${meal.recipe?.title ?? 'Resep'}',
+                                style: const TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Pengingat lokal otomatis aktif 30 menit sebelum jam makan yang kamu jadwalkan.',
+                  style: TextStyle(
+                    color: AppColors.textSecondary,
+                    fontSize: 12,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    context.go(AppRoutes.mealPlan);
+                  },
+                  child: const Text('Buka Jadwal Makan'),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  void _openFeaturedDetail() {
+  void _openCollectionTag(String tag) {
     final recipeProvider = maybeRead<RecipeProvider>(context);
-    if (_selectedFeaturedRecipeId != null) {
-      final found = recipeProvider?.findById(_selectedFeaturedRecipeId!);
-      if (found != null) {
-        openRecipeDetail(context, found);
-        return;
-      }
-    }
-    final active = _selectedFeaturedOverride ?? DummyHomeData.featuredRecipe;
-    openRecipeDetail(context, RecipeDetailData.fromHomeFeatured(active));
-  }
-
-  List<_HomeSlotDisplay> _buildTodaySlots(MealPlanProvider? mealPlanProvider) {
-    if (mealPlanProvider == null || AppConstants.useDummyData) {
-      final baseSlots = DummyHomeData.todaySchedule
-          .map(
-            (slot) => _HomeSlotDisplay(
-              slot: slot,
-              recipeId: null,
-              recipeOption: null,
-            ),
-          )
-          .toList();
-      if (mealPlanProvider == null) return baseSlots;
-
-      // Sinkronkan slot bila ada menu terjadwal di tanggal aktif default
-      final todayEntries = mealPlanProvider.entriesForDate(
-        mealPlanProvider.defaultSelectedDate,
-      );
-      if (todayEntries.isEmpty) return baseSlots;
-
-      for (final entry in todayEntries) {
-        final shortTitle = entry.recipe.title.length > 7
-            ? '${entry.recipe.title.substring(0, 6)}...'
-            : entry.recipe.title;
-        final existingIdx = baseSlots.indexWhere(
-          (s) => s.slot.time == entry.scheduledTime,
-        );
-        final updated = _HomeSlotDisplay(
-          slot: HomeScheduleSlot(
-            time: entry.scheduledTime,
-            mealTitle: shortTitle,
-            fullMealTitle: entry.recipe.title,
-          ),
-          recipeId: entry.recipe.id,
-          recipeOption: entry.recipe,
-        );
-        if (existingIdx != -1) {
-          baseSlots[existingIdx] = updated;
-        } else {
-          baseSlots.add(updated);
-        }
-      }
-      baseSlots.sort((a, b) => a.slot.time.compareTo(b.slot.time));
-      return baseSlots;
-    }
-
-    final liveEntries = mealPlanProvider.entriesForDate(DateTime.now());
-    if (liveEntries.isEmpty) {
-      return const [
-        _HomeSlotDisplay(
-          slot: HomeScheduleSlot(time: '08.00'),
-          recipeId: null,
-          recipeOption: null,
-        ),
-        _HomeSlotDisplay(
-          slot: HomeScheduleSlot(time: '12.00'),
-          recipeId: null,
-          recipeOption: null,
-        ),
-        _HomeSlotDisplay(
-          slot: HomeScheduleSlot(time: '19.00'),
-          recipeId: null,
-          recipeOption: null,
-        ),
-      ];
-    }
-
-    return liveEntries
-        .map(
-          (entry) => _HomeSlotDisplay(
-            slot: HomeScheduleSlot(
-              time: entry.scheduledTime,
-              mealTitle: entry.recipe.title.length > 7
-                  ? '${entry.recipe.title.substring(0, 6)}...'
-                  : entry.recipe.title,
-              fullMealTitle: entry.recipe.title,
-            ),
-            recipeId: entry.recipe.id,
-            recipeOption: entry.recipe,
-          ),
-        )
-        .toList();
+    recipeProvider?.setPendingTagFilter(tag);
+    context.go(AppRoutes.recipes);
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final pantryProvider = maybeWatch<PantryProvider>(context);
+    final recipeProvider = maybeWatch<RecipeProvider>(context);
     final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
+
     final displayName =
         auth.displayName.trim().isEmpty ? 'Pengguna' : auth.displayName.trim();
     final initial = displayName[0].toUpperCase();
     final today = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
-    final slots = _buildTodaySlots(mealPlanProvider);
-    final ownedNames = pantryProvider?.rawOwnedNames;
+
+    final ownedNames = pantryProvider?.rawOwnedNames ?? const <String>[];
+    final allRecipes = recipeProvider?.recipes ?? const <Recipe>[];
+    final heroItems = _buildHeroRecipes(allRecipes, ownedNames);
+    final safeHeroIndex = heroItems.isEmpty
+        ? 0
+        : _activeHeroIndex.clamp(0, heroItems.length - 1);
+
+    final todayMeals = mealPlanProvider?.entriesForDate(DateTime.now()) ??
+        const <MealPlan>[];
+    final slots = _buildTodaySlots(todayMeals);
+    final activeFeaturedMeal = todayMeals.isEmpty
+        ? null
+        : (todayMeals.any((m) => m.id == _selectedTodayMeal?.id)
+            ? todayMeals.firstWhere((m) => m.id == _selectedTodayMeal?.id)
+            : todayMeals.first);
+
+    final showOnboarding = pantryProvider != null &&
+        pantryProvider.hasLoaded &&
+        pantryProvider.items.isEmpty &&
+        !_onboardingDismissed;
+
+    final riceRecipes =
+        allRecipes.where((r) => r.tags.contains('Olahan Nasi')).toList();
+    final lowCalRecipes =
+        allRecipes.where((r) => r.tags.contains('Rendah Kalori')).toList();
 
     return Scaffold(
       backgroundColor: AppColors.primary,
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: _HomeHeader(
-                greeting: _greeting(),
-                todayLabel: today,
-                displayName: displayName,
-                avatarInitial: initial,
-                onNotificationTap: () =>
-                    _showComingSoon('Belum ada notifikasi pengingat hari ini.'),
-                onAvatarTap: () => context.go(AppRoutes.profile),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  color: AppColors.background,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(AppSizes.radiusXL),
-                  ),
+        child: RefreshIndicator(
+          color: AppColors.primary,
+          onRefresh: _refreshAll,
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: _HomeHeader(
+                  greeting: _greeting(),
+                  todayLabel: today,
+                  displayName: displayName,
+                  avatarInitial: initial,
+                  avatarUrl: auth.avatarUrl,
+                  hasNotifications: todayMeals.isNotEmpty,
+                  onNotificationTap: () => _openNotificationSheet(todayMeals),
+                  onAvatarTap: () => context.go(AppRoutes.profile),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const SizedBox(height: 12),
-                    Center(
-                      child: Container(
-                        width: 112,
-                        height: 3.5,
-                        decoration: BoxDecoration(
-                          color: AppColors.accent,
-                          borderRadius: BorderRadius.circular(99),
+              ),
+              SliverToBoxAdapter(
+                child: Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.vertical(
+                      top: Radius.circular(AppSizes.radiusXL),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Container(
+                          width: 112,
+                          height: 3.5,
+                          decoration: BoxDecoration(
+                            color: AppColors.accent,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 22),
+                      const SizedBox(height: 18),
 
-                    // Section 1: Hero Rekomendasi
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        'Mau Makan Apa Hari Ini?',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
+                      // Banner onboarding untuk user baru yang belum input bahan
+                      if (showOnboarding) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _OnboardingPersonalizeCard(
+                            onAddIngredients: () =>
+                                context.go(AppRoutes.ingredients),
+                            onDismiss: () =>
+                                setState(() => _onboardingDismissed = true),
+                          ),
                         ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _HeroRecommendationCard(
-                      controller: _heroPageController,
-                      activeIndex: _activeHeroIndex,
-                      recipes: DummyHomeData.heroRecipes,
-                      ownedNames: ownedNames,
-                      onPageChanged: (index) {
-                        setState(() => _activeHeroIndex = index);
-                      },
-                      onPrevious: () => _goToHeroPage(_activeHeroIndex - 1),
-                      onNext: () => _goToHeroPage(_activeHeroIndex + 1),
-                      onCardTap: (index, recipe) =>
-                          _openHeroDetail(index, recipe),
-                    ),
-                    const SizedBox(height: 24),
+                        const SizedBox(height: 20),
+                      ],
 
-                    // Section 2: Rencana Makan Hari Ini
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20),
-                      child: Text(
-                        'Lihat Rencana Makanmu Hari ini!',
-                        style: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 82,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        itemCount: slots.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final item = slots[index];
-                          return _HourlyMealSlotCard(
-                            slot: item.slot,
-                            onTap: () {
-                              if (item.slot.isFilled &&
-                                  item.recipeOption != null) {
-                                final option = item.recipeOption!;
-                                setState(() {
-                                  _selectedFeaturedRecipeId = option.id;
-                                  _selectedFeaturedOverride =
-                                      HomeFeaturedRecipe(
-                                    title: option.title,
-                                    description:
-                                        'Menu terjadwal pukul ${item.slot.time} dengan estimasi masak ${option.cookTimeMinutes} menit.',
-                                    highlightNote:
-                                        'Ketuk Lihat Resep untuk langkah memasak lengkap.',
-                                    cookTime: '${option.cookTimeMinutes} mnt',
-                                    accentColor: option.fallbackColor,
-                                    icon: option.icon,
-                                    imageUrl: option.imageUrl,
-                                  );
-                                });
-                              } else {
-                                context.go(AppRoutes.mealPlan);
-                              }
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Section 3: Kartu Sorotan Resep
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _FeaturedRecipeCard(
-                        recipe: _selectedFeaturedOverride ??
-                            DummyHomeData.featuredRecipe,
-                        onOpenRecipe: _openFeaturedDetail,
-                      ),
-                    ),
-                    const SizedBox(height: 22),
-
-                    // Section 4 & 5: Koleksi Resep Pilihan
-                    for (final collection in DummyHomeData.collections) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                      // Section 1: Hero Rekomendasi
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 20),
                         child: Text(
-                          collection.heading,
-                          style: const TextStyle(
+                          'Mau Makan Apa Hari Ini?',
+                          style: TextStyle(
                             color: AppColors.primary,
-                            fontSize: 17.5,
+                            fontSize: 19,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 20),
-                        child: _RecipeCollectionBanner(
-                          collection: collection,
-                          onOpenAll: () => context.go(AppRoutes.recipes),
+                      const SizedBox(height: 14),
+                      if (recipeProvider?.isLoading == true &&
+                          heroItems.isEmpty)
+                        const _HomeHeroPlaceholder(
+                          isLoading: true,
+                          message: 'Memuat rekomendasi resep...',
+                        )
+                      else if (recipeProvider?.errorMessage != null &&
+                          heroItems.isEmpty)
+                        _HomeHeroPlaceholder(
+                          isLoading: false,
+                          message: recipeProvider!.errorMessage!,
+                          actionLabel: 'Coba Lagi',
+                          onAction: () => recipeProvider.load(),
+                        )
+                      else if (heroItems.isEmpty)
+                        _HomeHeroPlaceholder(
+                          isLoading: false,
+                          message:
+                              'Belum ada resep tersedia saat ini. Tarik ke bawah untuk memuat ulang.',
+                          actionLabel: 'Muat Ulang',
+                          onAction: _refreshAll,
+                        )
+                      else
+                        _HeroRecommendationCard(
+                          controller: _heroPageController,
+                          activeIndex: safeHeroIndex,
+                          items: heroItems,
+                          hasPantryItems: ownedNames.isNotEmpty,
+                          onPageChanged: (index) {
+                            setState(() => _activeHeroIndex = index);
+                          },
+                          onPrevious: () => _goToHeroPage(
+                            safeHeroIndex - 1,
+                            heroItems.length,
+                          ),
+                          onNext: () => _goToHeroPage(
+                            safeHeroIndex + 1,
+                            heroItems.length,
+                          ),
+                          onCardTap: (item) => openRecipeDetail(
+                            context,
+                            RecipeDetailData.fromRecipe(item.recipe),
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+
+                      // Section 2: Rencana Makan Hari Ini
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 20),
+                        child: Text(
+                          'Lihat Rencana Makanmu Hari ini!',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 82,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          itemCount: slots.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (context, index) {
+                            final item = slots[index];
+                            return _HourlyMealSlotCard(
+                              slot: item,
+                              isActive: activeFeaturedMeal != null &&
+                                  item.mealPlan?.id == activeFeaturedMeal.id,
+                              onTap: () {
+                                if (item.mealPlan != null) {
+                                  setState(
+                                    () => _selectedTodayMeal = item.mealPlan,
+                                  );
+                                } else {
+                                  context.go(AppRoutes.mealPlan);
+                                }
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      // Section 3: Sorotan Meal Plan Hari Ini atau Empty State
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: activeFeaturedMeal == null
+                            ? _EmptyTodayPlanCard(
+                                onOpenMealPlan: () =>
+                                    context.go(AppRoutes.mealPlan),
+                              )
+                            : _FeaturedMealCard(
+                                mealPlan: activeFeaturedMeal,
+                                onOpenRecipe: () {
+                                  final recipe = activeFeaturedMeal.recipe ??
+                                      recipeProvider?.findById(
+                                        activeFeaturedMeal.recipeId,
+                                      );
+                                  if (recipe == null) return;
+                                  openRecipeDetail(
+                                    context,
+                                    RecipeDetailData.fromRecipe(recipe),
+                                  );
+                                },
+                              ),
+                      ),
+                      const SizedBox(height: 22),
+
+                      // Section 4 & 5: Koleksi Resep Live berdasarkan Tag
+                      if (riceRecipes.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            'Cuma Punya Nasi? Lihat Resep Ini!',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _RecipeCollectionBanner(
+                            recipes: riceRecipes,
+                            onOpenAll: () => _openCollectionTag('Olahan Nasi'),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      if (lowCalRecipes.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 20),
+                          child: Text(
+                            'Pilihan Makanan Rendah Kalori!',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 17.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
+                          child: _RecipeCollectionBanner(
+                            recipes: lowCalRecipes,
+                            onOpenAll: () =>
+                                _openCollectionTag('Rendah Kalori'),
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                      ],
+                      const SizedBox(height: 16),
                     ],
-                    const SizedBox(height: 16),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+class _ScoredRecipe {
+  const _ScoredRecipe({required this.recipe, required this.summary});
+
+  final Recipe recipe;
+  final IngredientMatchSummary? summary;
+}
+
 class _HomeSlotDisplay {
-  const _HomeSlotDisplay({
-    required this.slot,
-    required this.recipeId,
-    required this.recipeOption,
+  const _HomeSlotDisplay({required this.time, required this.mealPlan});
+
+  final String time;
+  final MealPlan? mealPlan;
+
+  bool get isFilled => mealPlan != null;
+
+  String get shortLabel {
+    final title = mealPlan?.recipe?.title ?? '';
+    if (title.isEmpty) return 'Kosong';
+    return title.length > 7 ? '${title.substring(0, 6)}...' : title;
+  }
+}
+
+class _OnboardingPersonalizeCard extends StatelessWidget {
+  const _OnboardingPersonalizeCard({
+    required this.onAddIngredients,
+    required this.onDismiss,
   });
 
-  final HomeScheduleSlot slot;
-  final String? recipeId;
-  final MealPlanRecipeOption? recipeOption;
+  final VoidCallback onAddIngredients;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('home_onboarding_card'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+      decoration: BoxDecoration(
+        color: AppColors.blush,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.accent, width: 1.4),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: AppColors.primary,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.kitchen_rounded,
+              color: Colors.white,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Personalisasi Rekomendasi Menumu',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Menu utama akan lebih sesuai jika kamu memasukkan bahan yang tersedia di dapurmu. Ketuk tombol di bawah atau ikon Bahan (+) di tengah menu bawah.',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 12,
+                    height: 1.38,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _CompactMaroonButton(
+                  label: 'Tambah Bahan Sekarang',
+                  onTap: onAddIngredients,
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Tutup panduan',
+            onPressed: onDismiss,
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeHeroPlaceholder extends StatelessWidget {
+  const _HomeHeroPlaceholder({
+    required this.isLoading,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final bool isLoading;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.blush,
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Column(
+        children: [
+          if (isLoading)
+            const CircularProgressIndicator()
+          else
+            const Icon(
+              Icons.restaurant_menu_rounded,
+              size: 42,
+              color: AppColors.primary,
+            ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 14),
+            _CompactMaroonButton(label: actionLabel!, onTap: onAction!),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _HomeHeader extends StatelessWidget {
@@ -375,14 +700,18 @@ class _HomeHeader extends StatelessWidget {
     required this.todayLabel,
     required this.displayName,
     required this.avatarInitial,
+    required this.hasNotifications,
     required this.onNotificationTap,
     required this.onAvatarTap,
+    this.avatarUrl,
   });
 
   final String greeting;
   final String todayLabel;
   final String displayName;
   final String avatarInitial;
+  final String? avatarUrl;
+  final bool hasNotifications;
   final VoidCallback onNotificationTap;
   final VoidCallback onAvatarTap;
 
@@ -394,15 +723,32 @@ class _HomeHeader extends StatelessWidget {
         children: [
           Align(
             alignment: Alignment.centerRight,
-            child: IconButton(
-              tooltip: 'Notifikasi',
-              onPressed: onNotificationTap,
-              icon: const Icon(
-                Icons.notifications_none_rounded,
-                color: Colors.white,
-                size: 26,
-              ),
-              visualDensity: VisualDensity.compact,
+            child: Stack(
+              children: [
+                IconButton(
+                  tooltip: 'Notifikasi',
+                  onPressed: onNotificationTap,
+                  icon: const Icon(
+                    Icons.notifications_none_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                  visualDensity: VisualDensity.compact,
+                ),
+                if (hasNotifications)
+                  Positioned(
+                    right: 10,
+                    top: 10,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: AppColors.blush,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Row(
@@ -465,15 +811,43 @@ class _HomeHeader extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: Center(
-                    child: Text(
-                      avatarInitial,
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+                  child: ClipOval(
+                    child: avatarUrl != null
+                        ? CachedNetworkImage(
+                            imageUrl: avatarUrl!,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.center,
+                            placeholder: (_, _) => Center(
+                              child: Text(
+                                avatarInitial,
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            errorWidget: (_, _, _) => Center(
+                              child: Text(
+                                avatarInitial,
+                                style: const TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              avatarInitial,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ),
@@ -489,8 +863,8 @@ class _HeroRecommendationCard extends StatelessWidget {
   const _HeroRecommendationCard({
     required this.controller,
     required this.activeIndex,
-    required this.recipes,
-    required this.ownedNames,
+    required this.items,
+    required this.hasPantryItems,
     required this.onPageChanged,
     required this.onPrevious,
     required this.onNext,
@@ -499,27 +873,23 @@ class _HeroRecommendationCard extends StatelessWidget {
 
   final PageController controller;
   final int activeIndex;
-  final List<HomeHeroRecipe> recipes;
-  final List<String>? ownedNames;
+  final List<_ScoredRecipe> items;
+  final bool hasPantryItems;
   final ValueChanged<int> onPageChanged;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
-  final void Function(int index, HomeHeroRecipe recipe) onCardTap;
+  final ValueChanged<_ScoredRecipe> onCardTap;
 
   @override
   Widget build(BuildContext context) {
-    final current = recipes[activeIndex];
-    final parsedIngredients = current.mainIngredients
-        .split(RegExp(r',|\bdan\b'))
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty)
-        .toList();
-    final liveMatchPercent = ownedNames == null
-        ? current.matchPercent
-        : IngredientMatcher.evaluate(
-            requiredIngredients: parsedIngredients,
-            ownedIngredients: ownedNames!,
-          ).matchPercent;
+    final current = items[activeIndex];
+    final recipe = current.recipe;
+    final ingredientPreview = recipe.ingredients.isEmpty
+        ? '-'
+        : recipe.ingredients.take(5).map((i) => i.name).join(', ');
+    final matchLine = hasPantryItems && current.summary != null
+        ? 'Cocok ${current.summary!.matchPercent}% dari bahanmu'
+        : 'Input bahanmu untuk melihat kecocokan resep';
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -535,14 +905,14 @@ class _HeroRecommendationCard extends StatelessWidget {
             height: 196,
             child: PageView.builder(
               controller: controller,
-              itemCount: recipes.length,
+              itemCount: items.length,
               onPageChanged: onPageChanged,
               itemBuilder: (context, index) {
-                final item = recipes[index];
+                final item = items[index];
                 final isSelected = index == activeIndex;
 
                 return GestureDetector(
-                  onTap: () => onCardTap(index, item),
+                  onTap: () => onCardTap(item),
                   child: Center(
                     child: AnimatedScale(
                       duration: const Duration(milliseconds: 240),
@@ -550,9 +920,13 @@ class _HeroRecommendationCard extends StatelessWidget {
                       scale: isSelected ? 1.0 : 0.62,
                       child: FoodPhotoCircle(
                         size: 182,
-                        imageUrl: item.imageUrl,
-                        fallbackColor: item.accentColor,
-                        fallbackIcon: item.icon,
+                        imageUrl: item.recipe.imageUrl,
+                        fallbackColor: ExploreCatalog.fallbackColorForCategory(
+                          item.recipe.category,
+                        ),
+                        fallbackIcon: ExploreCatalog.iconForCategory(
+                          item.recipe.category,
+                        ),
                         ringColor: AppColors.accent,
                         ringWidth: 5,
                         showInnerWhiteRim: true,
@@ -577,7 +951,7 @@ class _HeroRecommendationCard extends StatelessWidget {
               const SizedBox(width: 14),
               Row(
                 mainAxisSize: MainAxisSize.min,
-                children: List.generate(recipes.length, (i) {
+                children: List.generate(items.length, (i) {
                   final active = i == activeIndex;
                   return AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
@@ -607,7 +981,7 @@ class _HeroRecommendationCard extends StatelessWidget {
             child: Column(
               children: [
                 Text(
-                  current.title,
+                  recipe.title,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: AppColors.primary,
@@ -623,18 +997,17 @@ class _HeroRecommendationCard extends StatelessWidget {
                     children: [
                       _RecipeInfoLine(
                         label: 'Bahan Utama: ',
-                        value: current.mainIngredients,
+                        value: ingredientPreview,
                       ),
                       const SizedBox(height: 3),
                       _RecipeInfoLine(
-                        label: 'Total Kalori: ',
-                        value: current.caloriesText,
+                        label: 'Waktu & Porsi: ',
+                        value: '${recipe.cookTimeLabel} • ${recipe.servingsLabel}',
                       ),
                       const SizedBox(height: 3),
                       _RecipeInfoLine(
-                        label: 'Cocok Untuk: ',
-                        value:
-                            '${current.suitableFor} • Cocok $liveMatchPercent%',
+                        label: 'Status: ',
+                        value: matchLine,
                       ),
                     ],
                   ),
@@ -757,10 +1130,12 @@ class _ChevronArrowPainter extends CustomPainter {
 class _HourlyMealSlotCard extends StatelessWidget {
   const _HourlyMealSlotCard({
     required this.slot,
+    required this.isActive,
     required this.onTap,
   });
 
-  final HomeScheduleSlot slot;
+  final _HomeSlotDisplay slot;
+  final bool isActive;
   final VoidCallback onTap;
 
   @override
@@ -774,15 +1149,17 @@ class _HourlyMealSlotCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          width: 72,
+          width: 74,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            border: filled
-                ? null
-                : Border.all(
-                    color: AppColors.border.withValues(alpha: 0.45),
-                  ),
+            border: isActive
+                ? Border.all(color: AppColors.accent, width: 2)
+                : (filled
+                    ? null
+                    : Border.all(
+                        color: AppColors.border.withValues(alpha: 0.45),
+                      )),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -800,7 +1177,7 @@ class _HourlyMealSlotCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                filled ? slot.mealTitle! : 'Kosong',
+                slot.shortLabel,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -818,17 +1195,89 @@ class _HourlyMealSlotCard extends StatelessWidget {
   }
 }
 
-class _FeaturedRecipeCard extends StatelessWidget {
-  const _FeaturedRecipeCard({
-    required this.recipe,
+class _EmptyTodayPlanCard extends StatelessWidget {
+  const _EmptyTodayPlanCard({required this.onOpenMealPlan});
+
+  final VoidCallback onOpenMealPlan;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.blush,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.calendar_today_rounded,
+              color: AppColors.primary,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Belum ada rencana makan hari ini',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Susun menu sarapan, makan siang, atau makan malammu di halaman Jadwal.',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _CompactMaroonButton(
+                    label: 'Atur Jadwal',
+                    onTap: onOpenMealPlan,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeaturedMealCard extends StatelessWidget {
+  const _FeaturedMealCard({
+    required this.mealPlan,
     required this.onOpenRecipe,
   });
 
-  final HomeFeaturedRecipe recipe;
+  final MealPlan mealPlan;
   final VoidCallback onOpenRecipe;
 
   @override
   Widget build(BuildContext context) {
+    final recipe = mealPlan.recipe;
+    final title = recipe?.title ?? 'Resep Terjadwal';
+    final description = recipe?.description ??
+        'Menu terjadwal pukul ${mealPlan.effectiveTime} (${mealPlan.mealType.label}).';
+
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -840,9 +1289,10 @@ class _FeaturedRecipeCard extends StatelessWidget {
         children: [
           FoodPhotoCircle(
             size: 76,
-            imageUrl: recipe.imageUrl,
-            fallbackColor: recipe.accentColor,
-            fallbackIcon: recipe.icon,
+            imageUrl: recipe?.imageUrl,
+            fallbackColor:
+                ExploreCatalog.fallbackColorForCategory(recipe?.category),
+            fallbackIcon: ExploreCatalog.iconForCategory(recipe?.category),
             ringColor: AppColors.background,
             ringWidth: 2,
           ),
@@ -852,7 +1302,7 @@ class _FeaturedRecipeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  recipe.title,
+                  title,
                   style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 14,
@@ -868,9 +1318,10 @@ class _FeaturedRecipeCard extends StatelessWidget {
                       height: 1.35,
                     ),
                     children: [
-                      TextSpan(text: '${recipe.description} '),
+                      TextSpan(text: '$description '),
                       TextSpan(
-                        text: recipe.highlightNote,
+                        text:
+                            '${mealPlan.mealType.label} • ${mealPlan.effectiveTime}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -900,11 +1351,11 @@ class _FeaturedRecipeCard extends StatelessWidget {
 
 class _RecipeCollectionBanner extends StatelessWidget {
   const _RecipeCollectionBanner({
-    required this.collection,
+    required this.recipes,
     required this.onOpenAll,
   });
 
-  final HomeRecipeCollection collection;
+  final List<Recipe> recipes;
   final VoidCallback onOpenAll;
 
   @override
@@ -912,8 +1363,10 @@ class _RecipeCollectionBanner extends StatelessWidget {
     const thumbSize = 44.0;
     const overlapStep = 23.0;
     const badgeSize = 46.0;
-    final thumbs = collection.thumbs;
-    final stackWidth = (thumbs.length * overlapStep) + badgeSize;
+    final shown = recipes.take(5).toList();
+    final extra = recipes.length - shown.length;
+    final extraLabel = extra > 0 ? '$extra+' : '${recipes.length}';
+    final stackWidth = (shown.length * overlapStep) + badgeSize;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -933,20 +1386,25 @@ class _RecipeCollectionBanner extends StatelessWidget {
                 child: Stack(
                   alignment: Alignment.centerLeft,
                   children: [
-                    for (var i = 0; i < thumbs.length; i++)
+                    for (var i = 0; i < shown.length; i++)
                       Positioned(
                         left: i * overlapStep,
                         child: FoodPhotoCircle(
                           size: thumbSize,
-                          imageUrl: thumbs[i].imageUrl,
-                          fallbackColor: thumbs[i].color,
-                          fallbackIcon: thumbs[i].icon,
+                          imageUrl: shown[i].imageUrl,
+                          fallbackColor:
+                              ExploreCatalog.fallbackColorForCategory(
+                            shown[i].category,
+                          ),
+                          fallbackIcon: ExploreCatalog.iconForCategory(
+                            shown[i].category,
+                          ),
                           ringColor: AppColors.background,
                           ringWidth: 1.5,
                         ),
                       ),
                     Positioned(
-                      left: thumbs.length * overlapStep,
+                      left: shown.length * overlapStep,
                       child: Container(
                         width: badgeSize,
                         height: badgeSize,
@@ -963,7 +1421,7 @@ class _RecipeCollectionBanner extends StatelessWidget {
                         ),
                         child: Center(
                           child: Text(
-                            collection.extraCountLabel,
+                            extraLabel,
                             style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 15,

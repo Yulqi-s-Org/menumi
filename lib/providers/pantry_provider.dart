@@ -1,38 +1,31 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/constants.dart';
 import '../core/ingredient_matcher.dart';
-import '../data/dummy_ingredients_data.dart';
 import '../models/pantry_item.dart';
 import '../services/pantry_service.dart';
 
 /// State bahan milik pengguna yang disinkronkan ke seluruh tab
-/// (Bahan Saya, Explore, Detail Resep, dan statistik Profil).
-///
-/// Secara default berjalan dalam mode dummy (`AppConstants.useDummyData == true`),
-/// dan siap beralih ke Supabase live bila flag diubah ke `false`.
+/// (Home, Explore, Bahan Saya, Detail Resep, dan statistik Profil).
 class PantryProvider extends ChangeNotifier {
-  PantryProvider({PantryService? service, bool? useDummyData})
-      // ignore: prefer_initializing_formals
-      : _service = service,
-        _useDummyData = useDummyData ?? AppConstants.useDummyData {
-    if (_useDummyData) {
-      _items = List<DummyIngredientItem>.from(
-        DummyIngredientsData.initialItems(),
-      );
-    }
-  }
+  PantryProvider({
+    PantryService? service,
+    List<PantryItem>? initialItems,
+    bool initialLoaded = false,
+  }) : _service = service, // ignore: prefer_initializing_formals
+        _items = initialItems == null ? [] : List<PantryItem>.from(initialItems),
+        _hasLoaded = initialLoaded || initialItems != null;
 
   final PantryService? _service;
-  final bool _useDummyData;
 
-  List<DummyIngredientItem> _items = [];
+  List<PantryItem> _items;
+  bool _hasLoaded;
   bool _isLoading = false;
   String? _errorMessage;
 
-  List<DummyIngredientItem> get items => List.unmodifiable(_items);
+  List<PantryItem> get items => List.unmodifiable(_items);
   int get totalCount => _items.length;
+  bool get hasLoaded => _hasLoaded;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
@@ -44,25 +37,20 @@ class PantryProvider extends ChangeNotifier {
   List<String> get rawOwnedNames => _items.map((e) => e.name).toList();
 
   Future<void> load() async {
-    if (_useDummyData || _service == null) return;
+    final service = _service;
+    if (service == null) {
+      _hasLoaded = true;
+      notifyListeners();
+      return;
+    }
 
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final rows = await _service.fetchItems();
-      _items = rows
-          .map(
-            (item) => DummyIngredientItem(
-              id: item.id,
-              name: item.name,
-              quantity: item.quantity ?? 1,
-              unit: item.unit ?? 'buah',
-              category: item.category,
-            ),
-          )
-          .toList();
+      _items = await service.fetchItems();
+      _hasLoaded = true;
     } on PostgrestException catch (e) {
       _errorMessage = 'Gagal memuat bahan: ${e.message}';
     } catch (_) {
@@ -73,41 +61,38 @@ class PantryProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> addItem(DummyIngredientItem item) async {
-    if (_useDummyData || _service == null) {
+  Future<void> addItem(PantryItem item) async {
+    final service = _service;
+    if (service == null) {
       _items = [item, ..._items];
+      _hasLoaded = true;
       notifyListeners();
       return;
     }
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null) {
+      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+    }
 
-    final created = await _service.addItem(
+    final created = await service.addItem(
       userId: userId,
       name: item.name,
       quantity: item.quantity,
       unit: item.unit,
       category: item.category,
     );
-    _items = [
-      DummyIngredientItem(
-        id: created.id,
-        name: created.name,
-        quantity: created.quantity ?? item.quantity,
-        unit: created.unit ?? item.unit,
-        category: created.category,
-      ),
-      ..._items,
-    ];
+    _items = [created, ..._items];
+    _hasLoaded = true;
     notifyListeners();
   }
 
-  Future<void> updateItem(DummyIngredientItem item) async {
-    if (_useDummyData || _service == null) {
+  Future<void> updateItem(PantryItem item) async {
+    final service = _service;
+    if (service == null) {
       final idx = _items.indexWhere((i) => i.id == item.id);
       if (idx != -1) {
-        final next = List<DummyIngredientItem>.from(_items);
+        final next = List<PantryItem>.from(_items);
         next[idx] = item;
         _items = next;
         notifyListeners();
@@ -116,50 +101,33 @@ class PantryProvider extends ChangeNotifier {
     }
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
-    if (userId == null) return;
+    if (userId == null) {
+      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+    }
 
-    final updated = await _service.updateItem(
-      PantryItem(
-        id: item.id,
-        userId: userId,
-        name: item.name,
-        quantity: item.quantity,
-        unit: item.unit,
-        category: item.category,
-      ),
+    final updated = await service.updateItem(
+      item.copyWith(userId: userId),
     );
-    _items = _items
-        .map(
-          (i) => i.id == updated.id
-              ? DummyIngredientItem(
-                  id: updated.id,
-                  name: updated.name,
-                  quantity: updated.quantity ?? item.quantity,
-                  unit: updated.unit ?? item.unit,
-                  category: updated.category,
-                )
-              : i,
-        )
-        .toList();
+    _items = _items.map((i) => i.id == updated.id ? updated : i).toList();
     notifyListeners();
   }
 
   /// Menghapus bahan dan mengembalikan posisinya agar tombol Urungkan tetap bekerja.
-  Future<({DummyIngredientItem item, int index})?> deleteItem(String id) async {
+  Future<({PantryItem item, int index})?> deleteItem(String id) async {
     final idx = _items.indexWhere((i) => i.id == id);
     if (idx == -1) return null;
 
     final removed = _items[idx];
-    final next = List<DummyIngredientItem>.from(_items)..removeAt(idx);
+    final next = List<PantryItem>.from(_items)..removeAt(idx);
     _items = next;
     notifyListeners();
 
-    if (!_useDummyData && _service != null) {
+    final service = _service;
+    if (service != null) {
       try {
-        await _service.deleteItem(id);
+        await service.deleteItem(id);
       } catch (_) {
-        // Kembalikan item jika hapus di server gagal
-        final rollback = List<DummyIngredientItem>.from(_items);
+        final rollback = List<PantryItem>.from(_items);
         rollback.insert(idx.clamp(0, rollback.length), removed);
         _items = rollback;
         notifyListeners();
@@ -170,23 +138,41 @@ class PantryProvider extends ChangeNotifier {
     return (item: removed, index: idx);
   }
 
-  Future<void> restoreItem(int index, DummyIngredientItem item) async {
-    final next = List<DummyIngredientItem>.from(_items);
+  Future<void> restoreItem(int index, PantryItem item) async {
+    final next = List<PantryItem>.from(_items);
     final targetIdx = index.clamp(0, next.length);
     next.insert(targetIdx, item);
     _items = next;
     notifyListeners();
 
-    if (!_useDummyData && _service != null) {
-      final userId = Supabase.instance.client.auth.currentUser?.id;
-      if (userId == null) return;
-      await _service.addItem(
+    final service = _service;
+    if (service == null) return;
+
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+
+    try {
+      final created = await service.addItem(
         userId: userId,
         name: item.name,
         quantity: item.quantity,
         unit: item.unit,
         category: item.category,
       );
+      _items = _items.map((i) => i.id == item.id ? created : i).toList();
+      notifyListeners();
+    } catch (_) {
+      _items = _items.where((i) => i.id != item.id).toList();
+      notifyListeners();
+      rethrow;
     }
+  }
+
+  void clear() {
+    _items = [];
+    _hasLoaded = false;
+    _isLoading = false;
+    _errorMessage = null;
+    notifyListeners();
   }
 }

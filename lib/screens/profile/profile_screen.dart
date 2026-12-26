@@ -1,3 +1,5 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/meal_plan_provider.dart';
 import '../../providers/pantry_provider.dart';
 import '../../widgets/menumi_logo.dart';
+import '../auth/auth_validators.dart';
 
 /// Halaman Profil sesuai desain `figma/Profile Page.png` dengan statistik
 /// tersinkron ke [PantryProvider] & [MealPlanProvider], Edit Profil,
@@ -20,9 +23,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const _fallbackIngredientCount = 12;
-  static const _fallbackScheduledMealCount = 5;
-
   String? _editedDisplayName;
 
   Future<void> _openUrl(BuildContext context, String url) async {
@@ -80,6 +80,71 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(content: Text('Nama profil diperbarui menjadi $updatedName.')),
+      );
+  }
+
+  Future<void> _pickAndUploadAvatar() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 512,
+      maxHeight: 512,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+
+    final bytes = await picked.readAsBytes();
+    final parts = picked.name.split('.');
+    final ext = parts.length > 1 ? parts.last : 'jpg';
+
+    if (!mounted) return;
+    final auth = context.read<AuthProvider>();
+    final success = await auth.updateAvatar(bytes: bytes, extension: ext);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            success
+                ? 'Foto profil berhasil diperbarui.'
+                : (auth.errorMessage ?? 'Gagal mengunggah foto profil.'),
+          ),
+          backgroundColor: success ? AppColors.primary : AppColors.error,
+        ),
+      );
+  }
+
+  Future<void> _openChangePasswordSheet() async {
+    final newPassword = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.background,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppSizes.radiusXL),
+        ),
+      ),
+      builder: (_) => const _ChangePasswordSheet(),
+    );
+
+    if (newPassword == null || !mounted) return;
+    final auth = context.read<AuthProvider>();
+    final success = await auth.updatePassword(newPassword);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            success
+                ? 'Password berhasil diperbarui.'
+                : (auth.errorMessage ?? 'Gagal mengubah password.'),
+          ),
+          backgroundColor: success ? AppColors.primary : AppColors.error,
+        ),
       );
   }
 
@@ -191,10 +256,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final auth = context.watch<AuthProvider>();
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
-    final ingredientCount =
-        pantryProvider?.totalCount ?? _fallbackIngredientCount;
-    final scheduledMealCount =
-        mealPlanProvider?.totalCount ?? _fallbackScheduledMealCount;
+    final ingredientCount = pantryProvider?.totalCount ?? 0;
+    final scheduledMealCount = mealPlanProvider?.totalCount ?? 0;
     final rawName = _editedDisplayName ?? auth.displayName;
     final displayName = rawName.trim().isEmpty ? 'Pengguna' : rawName.trim();
     final email = auth.email.trim().isEmpty ? '-' : auth.email;
@@ -213,33 +276,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.fromLTRB(24, 24, 24, 26),
                   child: Column(
                     children: [
-                      Container(
-                        width: 88,
-                        height: 88,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.blush,
-                          border: Border.all(
-                            color: Colors.white,
-                            width: 2.5,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.22),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
+                      GestureDetector(
+                        onTap: auth.isLoading ? null : _pickAndUploadAvatar,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 92,
+                              height: 92,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.blush,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2.5,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.22),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: ClipOval(
+                                child: auth.avatarUrl != null
+                                    ? CachedNetworkImage(
+                                        imageUrl: auth.avatarUrl!,
+                                        fit: BoxFit.cover,
+                                        alignment: Alignment.center,
+                                        placeholder: (_, _) => Center(
+                                          child: Text(
+                                            initial,
+                                            style: const TextStyle(
+                                              color: AppColors.primary,
+                                              fontSize: 34,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        errorWidget: (_, _, _) => Center(
+                                          child: Text(
+                                            initial,
+                                            style: const TextStyle(
+                                              color: AppColors.primary,
+                                              fontSize: 34,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      )
+                                    : Center(
+                                        child: Text(
+                                          initial,
+                                          style: const TextStyle(
+                                            color: AppColors.primary,
+                                            fontSize: 34,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  color: AppColors.accent,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.camera_alt_rounded,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                              ),
                             ),
                           ],
-                        ),
-                        child: Center(
-                          child: Text(
-                            initial,
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -309,6 +429,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           onTap: auth.isLoading
                               ? null
                               : () => _openEditProfileSheet(displayName),
+                        ),
+                        const SizedBox(height: 12),
+                        _ProfileMenuTile(
+                          icon: Icons.lock_outline_rounded,
+                          label: 'Ubah Password',
+                          onTap: auth.isLoading
+                              ? null
+                              : _openChangePasswordSheet,
                         ),
                         const SizedBox(height: 12),
                         _ProfileMenuTile(
@@ -574,6 +702,138 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _save,
+                        child: const Text('Simpan'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet untuk mengubah password akun pengguna.
+class _ChangePasswordSheet extends StatefulWidget {
+  const _ChangePasswordSheet();
+
+  @override
+  State<_ChangePasswordSheet> createState() => _ChangePasswordSheetState();
+}
+
+class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
+  final _formKey = GlobalKey<FormState>();
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _obscure = true;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+    Navigator.of(context).pop(_passwordController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 48,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.accent.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Ubah Password',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _passwordController,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: 'Password Baru',
+                    helperText:
+                        'Minimal ${AppConstants.minPasswordLength} karakter',
+                    prefixIcon: const Icon(Icons.lock_outline),
+                    suffixIcon: IconButton(
+                      tooltip: _obscure
+                          ? 'Tampilkan password'
+                          : 'Sembunyikan password',
+                      icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
+                  ),
+                  validator: AuthValidators.password,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _confirmController,
+                  obscureText: _obscure,
+                  textInputAction: TextInputAction.done,
+                  onFieldSubmitted: (_) => _submit(),
+                  decoration: const InputDecoration(
+                    labelText: 'Ulangi Password Baru',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Ulangi password baru kamu';
+                    }
+                    if (value != _passwordController.text) {
+                      return 'Password tidak sama';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Batal'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _submit,
                         child: const Text('Simpan'),
                       ),
                     ),

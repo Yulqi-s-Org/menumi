@@ -1,18 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
-import '../../data/dummy_ingredients_data.dart';
+import '../../models/pantry_item.dart';
+import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/pantry_provider.dart';
+import '../../providers/recipe_provider.dart';
 import '../../widgets/food_photo.dart';
 import '../../widgets/ingredient_form_sheet.dart';
 import '../recipes/recipe_detail_screen.dart';
 
 /// Halaman Bahan Saya / Insert Bahan sesuai desain `figma/Insert Bahan Page.png`.
-/// Menggunakan [PantryProvider] bila tersedia (terhubung ke tab lain & siap live Supabase),
-/// serta memakai pencocokan pintar [IngredientMatcher].
+/// Sepenuhnya terhubung ke [PantryProvider] & [RecipeProvider] (Supabase live)
+/// dengan panduan & highlight untuk pengguna baru yang belum punya bahan.
 class IngredientsScreen extends StatefulWidget {
   const IngredientsScreen({super.key});
 
@@ -24,18 +27,10 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
   static const _collapsedLimit = 5;
 
   final _searchController = TextEditingController();
-  late List<DummyIngredientItem> _localItems;
+  final List<PantryItem> _localItems = [];
   String _query = '';
   String _selectedCategory = 'Semua';
   bool _isExpanded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _localItems = List<DummyIngredientItem>.from(
-      DummyIngredientsData.initialItems(),
-    );
-  }
 
   @override
   void dispose() {
@@ -43,10 +38,10 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
     super.dispose();
   }
 
-  List<DummyIngredientItem> _currentItems(PantryProvider? provider) =>
+  List<PantryItem> _currentItems(PantryProvider? provider) =>
       provider?.items ?? _localItems;
 
-  List<DummyIngredientItem> _filterItems(List<DummyIngredientItem> items) {
+  List<PantryItem> _filterItems(List<PantryItem> items) {
     final normalized = _query.trim().toLowerCase();
     return items.where((item) {
       if (_selectedCategory != 'Semua' && item.category != _selectedCategory) {
@@ -54,7 +49,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       }
       if (normalized.isNotEmpty) {
         final inName = item.name.toLowerCase().contains(normalized);
-        final inUnit = item.unit.toLowerCase().contains(normalized);
+        final inUnit = (item.unit ?? '').toLowerCase().contains(normalized);
         final inCat = item.category.toLowerCase().contains(normalized);
         if (!inName && !inUnit && !inCat) return false;
       }
@@ -63,30 +58,32 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
   }
 
   List<_CookableMatch> _computeCookableMatches(
-    List<DummyIngredientItem> items,
+    List<PantryItem> items,
+    List<Recipe> recipes,
   ) {
+    if (items.isEmpty || recipes.isEmpty) return const [];
+
     final ownedNames = items.map((e) => e.name).toList();
-    final matches = DummyIngredientsData.cookableRecipes.map((recipe) {
+    final matches = recipes.map((recipe) {
       final summary = IngredientMatcher.evaluate(
-        requiredIngredients: recipe.requiredIngredients,
+        requiredIngredients: recipe.ingredients.map((i) => i.name).toList(),
         ownedIngredients: ownedNames,
       );
       return _CookableMatch(recipe: recipe, summary: summary);
     }).toList();
 
     matches.sort((a, b) {
-      final byScore =
-          b.summary.matchPercent.compareTo(a.summary.matchPercent);
+      final byScore = b.summary.matchPercent.compareTo(a.summary.matchPercent);
       if (byScore != 0) return byScore;
       return a.summary.missingIngredients.length.compareTo(
         b.summary.missingIngredients.length,
       );
     });
-    return matches;
+    return matches.take(6).toList();
   }
 
-  Future<void> _openIngredientForm({DummyIngredientItem? editingItem}) async {
-    final result = await showModalBottomSheet<DummyIngredientItem>(
+  Future<void> _openIngredientForm({PantryItem? editingItem}) async {
+    final result = await showModalBottomSheet<PantryItem>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.background,
@@ -138,14 +135,14 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
         SnackBar(
           content: Text(
             editingItem == null
-                ? '${result.name} (${result.quantityLabel}) ditambahkan.'
-                : '${result.name} (${result.quantityLabel}) diperbarui.',
+                ? '${_displayName(result.name)} (${result.quantityLabel}) ditambahkan.'
+                : '${_displayName(result.name)} (${result.quantityLabel}) diperbarui.',
           ),
         ),
       );
   }
 
-  Future<void> _deleteItem(DummyIngredientItem item) async {
+  Future<void> _deleteItem(PantryItem item) async {
     final provider = maybeRead<PantryProvider>(context);
     int removedIndex = -1;
 
@@ -177,7 +174,8 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('${item.name} dihapus dari daftar bahan.'),
+          content:
+              Text('${_displayName(item.name)} dihapus dari daftar bahan.'),
           action: SnackBarAction(
             label: 'Urungkan',
             textColor: AppColors.blush,
@@ -197,16 +195,25 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       );
   }
 
+  String _displayName(String raw) {
+    return raw
+        .trim()
+        .split(' ')
+        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
   void _openRecipeDetail(_CookableMatch match) {
     openRecipeDetail(
       context,
-      RecipeDetailData.fromCookable(match.recipe),
+      RecipeDetailData.fromRecipe(match.recipe),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final pantryProvider = maybeWatch<PantryProvider>(context);
+    final recipeProvider = maybeWatch<RecipeProvider>(context);
     final items = _currentItems(pantryProvider);
     final filtered = _filterItems(items);
     final hasMore = filtered.length > _collapsedLimit;
@@ -214,28 +221,66 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
         ? filtered.take(_collapsedLimit).toList()
         : filtered;
     final remainingCount = filtered.length - _collapsedLimit;
-    final recommendations = _computeCookableMatches(items);
+    final recommendations = _computeCookableMatches(
+      items,
+      recipeProvider?.recipes ?? const <Recipe>[],
+    );
+    final isEmptyPantry = items.isEmpty &&
+        pantryProvider?.isLoading != true &&
+        pantryProvider?.errorMessage == null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      floatingActionButton: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2.2),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.28),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+      floatingActionButton: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (isEmptyPantry) ...[
+            Container(
+              key: const Key('fab_add_ingredient_hint'),
+              margin: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: Colors.white, width: 1.4),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primary.withValues(alpha: 0.25),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: const Text(
+                'Tambah bahan di sini →',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
-        ),
-        child: FloatingActionButton(
-          tooltip: 'Tambah bahan',
-          elevation: 0,
-          onPressed: () => _openIngredientForm(),
-          child: const Icon(Icons.add_rounded, size: 32),
-        ),
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.2),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.28),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: FloatingActionButton(
+              tooltip: 'Tambah bahan',
+              elevation: 0,
+              onPressed: () => _openIngredientForm(),
+              child: const Icon(Icons.add_rounded, size: 32),
+            ),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -282,7 +327,12 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
           Expanded(
             child: RefreshIndicator(
               color: AppColors.primary,
-              onRefresh: () async => pantryProvider?.load(),
+              onRefresh: () async {
+                await Future.wait([
+                  if (pantryProvider != null) pantryProvider.load(),
+                  if (recipeProvider != null) recipeProvider.load(),
+                ]);
+              },
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 96),
                 children: [
@@ -323,7 +373,86 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                         ],
                       ),
                     )
-                  else ...[
+                  else if (items.isEmpty) ...[
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: AppColors.blush,
+                        borderRadius: BorderRadius.circular(AppSizes.radiusL),
+                        border: Border.all(
+                          color: AppColors.accent.withValues(alpha: 0.7),
+                          width: 1.2,
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.kitchen_rounded,
+                              size: 32,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          const Text(
+                            'Dapurmu masih kosong',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Tambahkan bahan yang kamu punya sekarang supaya Menumi bisa merekomendasikan resep yang paling cocok untukmu.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: () => _openIngredientForm(),
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Tambah Bahan Pertama'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+                    const Text(
+                      'Yang Anda Bisa Buat',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontSize: 18.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.blush.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: const Text(
+                        'Rekomendasi resep berdasarkan stok bahan di kulkasmu akan muncul di sini setelah kamu menambahkan minimal 1 bahan.',
+                        style: TextStyle(
+                          color: AppColors.textPrimary,
+                          fontSize: 12.5,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ] else ...[
                     // Search Bar
                     _IngredientsSearchBar(
                       controller: _searchController,
@@ -341,11 +470,11 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                       height: 36,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: DummyIngredientsData.categories.length,
+                        itemCount: AppConstants.ingredientCategories.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (context, index) {
                           final category =
-                              DummyIngredientsData.categories[index];
+                              AppConstants.ingredientCategories[index];
                           final isSelected = category == _selectedCategory;
                           return Material(
                             color: isSelected
@@ -435,13 +564,13 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                         if (i > 0) const SizedBox(height: 10),
                         _IngredientItemCard(
                           item: visibleItems[i],
+                          displayName: _displayName(visibleItems[i].name),
                           onEdit: () =>
                               _openIngredientForm(editingItem: visibleItems[i]),
                           onDelete: () => _deleteItem(visibleItems[i]),
                         ),
                       ],
 
-                      // Tombol Expand / Collapse "Selengkapnya (X bahan lainnya)"
                       if (hasMore) ...[
                         const SizedBox(height: 12),
                         _ExpandIngredientsButton(
@@ -482,14 +611,30 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    for (var i = 0; i < recommendations.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 10),
-                      _CookableRecipeCard(
-                        match: recommendations[i],
-                        onOpenRecipe: () =>
-                            _openRecipeDetail(recommendations[i]),
-                      ),
-                    ],
+                    if (recommendations.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.blush.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: const Text(
+                          'Memuat rekomendasi resep dari database...',
+                          style: TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      )
+                    else
+                      for (var i = 0; i < recommendations.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 10),
+                        _CookableRecipeCard(
+                          match: recommendations[i],
+                          onOpenRecipe: () =>
+                              _openRecipeDetail(recommendations[i]),
+                        ),
+                      ],
                   ],
                 ],
               ),
@@ -507,7 +652,7 @@ class _CookableMatch {
     required this.summary,
   });
 
-  final DummyCookableRecipe recipe;
+  final Recipe recipe;
   final IngredientMatchSummary summary;
 
   int get matchPercent => summary.matchPercent;
@@ -575,11 +720,13 @@ class _IngredientsSearchBar extends StatelessWidget {
 class _IngredientItemCard extends StatelessWidget {
   const _IngredientItemCard({
     required this.item,
+    required this.displayName,
     required this.onEdit,
     required this.onDelete,
   });
 
-  final DummyIngredientItem item;
+  final PantryItem item;
+  final String displayName;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -598,7 +745,7 @@ class _IngredientItemCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.name,
+                  displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -609,7 +756,9 @@ class _IngredientItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  item.quantityLabel,
+                  item.quantityLabel.isEmpty
+                      ? item.category
+                      : item.quantityLabel,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13,
@@ -620,7 +769,7 @@ class _IngredientItemCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Edit ${item.name}',
+            tooltip: 'Edit $displayName',
             onPressed: onEdit,
             icon: const Icon(
               Icons.edit_outlined,
@@ -630,7 +779,7 @@ class _IngredientItemCard extends StatelessWidget {
             visualDensity: VisualDensity.compact,
           ),
           IconButton(
-            tooltip: 'Hapus ${item.name}',
+            tooltip: 'Hapus $displayName',
             onPressed: onDelete,
             icon: const Icon(
               Icons.delete_outline_rounded,
@@ -715,7 +864,8 @@ class _CookableRecipeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ingredientsText = match.recipe.requiredIngredients.take(3).join(', ');
+    final ingredientsText =
+        match.recipe.ingredients.take(3).map((i) => i.name).join(', ');
     final matchHint = match.missing.isEmpty
         ? 'Cocok 100%'
         : 'Cocok ${match.matchPercent}% • kurang ${match.missing.length}';
@@ -731,8 +881,12 @@ class _CookableRecipeCard extends StatelessWidget {
           FoodPhotoCircle(
             size: 56,
             imageUrl: match.recipe.imageUrl,
-            fallbackColor: match.recipe.fallbackColor,
-            fallbackIcon: match.recipe.icon,
+            fallbackColor: ExploreCatalog.fallbackColorForCategory(
+              match.recipe.category,
+            ),
+            fallbackIcon: ExploreCatalog.iconForCategory(
+              match.recipe.category,
+            ),
             ringColor: AppColors.primary,
             ringWidth: 1.8,
           ),

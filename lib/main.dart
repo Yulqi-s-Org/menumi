@@ -13,6 +13,7 @@ import 'providers/pantry_provider.dart';
 import 'providers/recipe_provider.dart';
 import 'services/auth_service.dart';
 import 'services/meal_plan_service.dart';
+import 'services/notification_service.dart';
 import 'services/pantry_service.dart';
 import 'services/recipe_service.dart';
 
@@ -27,19 +28,19 @@ Future<void> main() async {
     publishableKey: AppConstants.supabaseAnonKey,
   );
 
+  final notifications = NotificationService();
+  await notifications.init();
+
   final client = Supabase.instance.client;
   final authProvider = AuthProvider(AuthService(client));
-  final pantryProvider = PantryProvider(
-    service: AppConstants.useDummyData ? null : PantryService(client),
-  );
-  final recipeProvider = RecipeProvider(
-    service: AppConstants.useDummyData ? null : RecipeService(client),
-  );
+  final pantryProvider = PantryProvider(service: PantryService(client));
+  final recipeProvider = RecipeProvider(service: RecipeService(client));
   final mealPlanProvider = MealPlanProvider(
-    service: AppConstants.useDummyData ? null : MealPlanService(client),
+    service: MealPlanService(client),
+    notificationService: notifications,
   );
 
-  if (!AppConstants.useDummyData && authProvider.isLoggedIn) {
+  if (authProvider.isLoggedIn) {
     await Future.wait([
       pantryProvider.load(),
       recipeProvider.load(),
@@ -84,8 +85,46 @@ class _MenumiAppState extends State<MenumiApp> {
   late final MealPlanProvider _mealPlanProvider =
       widget.mealPlanProvider ?? MealPlanProvider();
 
+  String? _lastUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastUserId = widget.authProvider.user?.id;
+    widget.authProvider.addListener(_onAuthChanged);
+    if (_lastUserId != null && !_pantryProvider.hasLoaded) {
+      _loadAllUserData();
+    }
+  }
+
+  void _onAuthChanged() {
+    final currentUserId = widget.authProvider.user?.id;
+    if (currentUserId == _lastUserId) return;
+    _lastUserId = currentUserId;
+
+    if (currentUserId == null) {
+      _pantryProvider.clear();
+      _recipeProvider.clear();
+      _mealPlanProvider.clear();
+    } else {
+      _pantryProvider.clear();
+      _recipeProvider.clear();
+      _mealPlanProvider.clear();
+      _loadAllUserData();
+    }
+  }
+
+  void _loadAllUserData() {
+    Future.wait([
+      _pantryProvider.load(),
+      _recipeProvider.load(),
+      _mealPlanProvider.load(),
+    ]);
+  }
+
   @override
   void dispose() {
+    widget.authProvider.removeListener(_onAuthChanged);
     _router.dispose();
     if (widget.pantryProvider == null) _pantryProvider.dispose();
     if (widget.recipeProvider == null) _recipeProvider.dispose();

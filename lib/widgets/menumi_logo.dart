@@ -1,9 +1,8 @@
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
 
-/// Logo resmi Menumi yang dirender dari aset SVG (`assets/images/logo.svg`).
+/// Logo resmi Menumi yang dirender dari aset PNG (`assets/images/logo_menumi.png`).
 class MenumiLogo extends StatelessWidget {
   const MenumiLogo({
     super.key,
@@ -11,7 +10,7 @@ class MenumiLogo extends StatelessWidget {
     this.showShadow = true,
   });
 
-  static const assetPath = 'assets/images/logo.svg';
+  static const assetPath = 'assets/images/logo_menumi.png';
 
   final double size;
   final bool showShadow;
@@ -23,6 +22,7 @@ class MenumiLogo extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
+        color: Colors.white,
         boxShadow: showShadow
             ? [
                 BoxShadow(
@@ -34,12 +34,12 @@ class MenumiLogo extends StatelessWidget {
             : null,
       ),
       child: ClipOval(
-        child: SvgPicture.asset(
+        child: Image.asset(
           assetPath,
           width: size,
           height: size,
           fit: BoxFit.cover,
-          semanticsLabel: 'Logo ${AppConstants.appName}',
+          semanticLabel: 'Logo ${AppConstants.appName}',
         ),
       ),
     );

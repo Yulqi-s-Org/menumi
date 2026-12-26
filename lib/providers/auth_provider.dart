@@ -33,6 +33,11 @@ class AuthProvider extends ChangeNotifier {
 
   String get email => user?.email ?? '-';
 
+  String? get avatarUrl {
+    final url = user?.userMetadata?['avatar_url'] as String?;
+    return (url != null && url.trim().isNotEmpty) ? url.trim() : null;
+  }
+
   Future<bool> login({required String email, required String password}) {
     return _run(() => _service.signIn(email: email, password: password));
   }
@@ -60,6 +65,17 @@ class AuthProvider extends ChangeNotifier {
 
   Future<bool> updateDisplayName(String name) {
     return _run(() => _service.updateDisplayName(name));
+  }
+
+  Future<bool> updatePassword(String newPassword) {
+    return _run(() => _service.updatePassword(newPassword));
+  }
+
+  Future<bool> updateAvatar({
+    required Uint8List bytes,
+    required String extension,
+  }) {
+    return _run(() => _service.uploadAvatar(bytes: bytes, extension: extension));
   }
 
   Future<bool> resetPassword(String email) {

@@ -1,9 +1,10 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
 
-/// Foto makanan berbentuk lingkaran dengan bingkai aksen crimson/putih
-/// dan tampilan fallback ilustratif yang tetap rapi saat offline.
+/// Foto makanan berbentuk lingkaran dengan caching disk/memori,
+/// bingkai aksen crimson/putih, dan tampilan fallback ilustratif saat offline.
 class FoodPhotoCircle extends StatelessWidget {
   const FoodPhotoCircle({
     super.key,
@@ -26,33 +27,26 @@ class FoodPhotoCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final innerSize = size - (ringWidth * 2);
-
-    Widget content = _FoodFallbackPlate(
-      size: innerSize,
-      color: fallbackColor,
-      icon: fallbackIcon,
+    final rimPadding = showInnerWhiteRim ? 3.5 : 0.0;
+    final innerSize = (size - (ringWidth * 2) - (rimPadding * 2)).clamp(
+      1.0,
+      size,
     );
 
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      content = Image.network(
-        imageUrl!,
-        width: innerSize,
-        height: innerSize,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _FoodFallbackPlate(
+    Widget fallback() => _FoodFallbackPlate(
           size: innerSize,
           color: fallbackColor,
           icon: fallbackIcon,
-        ),
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return _FoodFallbackPlate(
-            size: innerSize,
-            color: fallbackColor,
-            icon: fallbackIcon,
-          );
-        },
+        );
+
+    Widget content = fallback();
+    if (imageUrl != null && imageUrl!.isNotEmpty) {
+      content = CachedNetworkImage(
+        imageUrl: imageUrl!,
+        fit: BoxFit.cover,
+        alignment: Alignment.center,
+        placeholder: (_, _) => fallback(),
+        errorWidget: (_, _, _) => fallback(),
       );
     }
 
@@ -78,8 +72,10 @@ class FoodPhotoCircle extends StatelessWidget {
           shape: BoxShape.circle,
           color: showInnerWhiteRim ? Colors.white : Colors.transparent,
         ),
-        padding: EdgeInsets.all(showInnerWhiteRim ? 3.5 : 0),
-        child: ClipOval(child: content),
+        padding: EdgeInsets.all(rimPadding),
+        child: ClipOval(
+          child: SizedBox.expand(child: content),
+        ),
       ),
     );
   }

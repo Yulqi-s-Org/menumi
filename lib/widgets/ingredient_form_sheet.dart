@@ -3,15 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants.dart';
 import '../core/ingredient_matcher.dart';
 import '../core/provider_helpers.dart';
-import '../data/dummy_ingredients_data.dart';
+import '../models/pantry_item.dart';
 import '../providers/recipe_provider.dart';
 
-/// Bottom sheet form untuk menambah atau mengedit bahan.
+/// Bottom sheet form untuk menambah atau mengedit bahan pengguna.
 /// Dilengkapi saran autocomplete kanonik untuk mengurangi salah ketik nama bahan.
 class IngredientFormSheet extends StatefulWidget {
   const IngredientFormSheet({super.key, this.initialItem});
 
-  final DummyIngredientItem? initialItem;
+  final PantryItem? initialItem;
 
   bool get isEditing => initialItem != null;
 
@@ -31,22 +31,29 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
   void initState() {
     super.initState();
     final item = widget.initialItem;
-    _nameController = TextEditingController(text: item?.name ?? '');
+    _nameController = TextEditingController(text: _displayName(item?.name));
+    final q = item?.quantity;
     _quantityController = TextEditingController(
-      text: item == null
+      text: q == null
           ? ''
-          : (item.quantity == item.quantity.roundToDouble()
-                ? item.quantity.toInt().toString()
-                : item.quantity.toString()),
+          : (q == q.roundToDouble() ? q.toInt().toString() : q.toString()),
     );
-    _selectedUnit = (item != null && AppConstants.units.contains(item.unit))
-        ? item.unit
+    _selectedUnit = (item?.unit != null && AppConstants.units.contains(item!.unit))
+        ? item.unit!
         : AppConstants.units.first;
-    _selectedCategory =
-        (item != null &&
-            DummyIngredientsData.editableCategories.contains(item.category))
+    _selectedCategory = (item != null &&
+            AppConstants.editableIngredientCategories.contains(item.category))
         ? item.category
-        : DummyIngredientsData.editableCategories.first;
+        : AppConstants.editableIngredientCategories.first;
+  }
+
+  String _displayName(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    return raw
+        .trim()
+        .split(' ')
+        .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
   }
 
   @override
@@ -68,12 +75,7 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
   }
 
   void _applySuggestion(String suggestion) {
-    final formatted = suggestion
-        .split(' ')
-        .map(
-          (w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}',
-        )
-        .join(' ');
+    final formatted = _displayName(suggestion);
     _nameController.text = formatted;
     _nameController.selection = TextSelection.fromPosition(
       TextPosition(offset: formatted.length),
@@ -88,14 +90,15 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
       _quantityController.text.trim().replaceAll(',', '.'),
     );
 
-    final result = DummyIngredientItem(
-      id:
-          widget.initialItem?.id ??
+    final result = PantryItem(
+      id: widget.initialItem?.id ??
           'ing-${DateTime.now().microsecondsSinceEpoch}',
+      userId: widget.initialItem?.userId ?? '',
       name: _nameController.text.trim(),
       quantity: parsedQty,
       unit: _selectedUnit,
       category: _selectedCategory,
+      createdAt: widget.initialItem?.createdAt,
     );
 
     Navigator.of(context).pop(result);
@@ -248,7 +251,7 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                     labelText: 'Kategori',
                     prefixIcon: Icon(Icons.category_outlined),
                   ),
-                  items: DummyIngredientsData.editableCategories
+                  items: AppConstants.editableIngredientCategories
                       .map(
                         (cat) => DropdownMenuItem<String>(
                           value: cat,

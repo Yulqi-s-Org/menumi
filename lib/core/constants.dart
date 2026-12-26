@@ -12,13 +12,23 @@ class AppConstants {
   static const privacyPolicyUrl = String.fromEnvironment('PRIVACY_POLICY_URL');
   static const deleteAccountUrl = String.fromEnvironment('DELETE_ACCOUNT_URL');
 
-  /// Saat `true`, aplikasi memakai data dummy lokal sambil tetap menyediakan
-  /// seluruh layer service/provider Supabase yang siap diaktifkan.
-  /// Jalankan dengan `--dart-define=USE_DUMMY_DATA=false` untuk mode live DB.
-  static const useDummyData = bool.fromEnvironment(
-    'USE_DUMMY_DATA',
-    defaultValue: true,
-  );
+  /// Kategori bahan yang dipakai di filter & form tambah/edit bahan.
+  static const ingredientCategories = [
+    'Semua',
+    'Protein',
+    'Sayuran',
+    'Bumbu',
+    'Karbohidrat',
+    'Lainnya',
+  ];
+
+  static const editableIngredientCategories = [
+    'Protein',
+    'Sayuran',
+    'Bumbu',
+    'Karbohidrat',
+    'Lainnya',
+  ];
 
   /// Satuan yang tersedia di dropdown form bahan.
   static const units = [

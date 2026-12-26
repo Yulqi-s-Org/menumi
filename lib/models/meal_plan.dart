@@ -4,14 +4,31 @@ import 'recipe.dart';
 
 /// Waktu makan. `value` adalah nilai yang disimpan di database.
 enum MealType {
-  breakfast('breakfast', 'Sarapan'),
-  lunch('lunch', 'Makan Siang'),
-  dinner('dinner', 'Makan Malam');
+  breakfast(
+    'breakfast',
+    'Sarapan',
+    '08.00',
+    ['06.30', '07.00', '07.30', '08.00', '08.30'],
+  ),
+  lunch(
+    'lunch',
+    'Makan Siang',
+    '12.30',
+    ['11.30', '12.00', '12.30', '13.00', '13.30'],
+  ),
+  dinner(
+    'dinner',
+    'Makan Malam',
+    '19.00',
+    ['18.00', '18.30', '19.00', '19.30', '20.00'],
+  );
 
-  const MealType(this.value, this.label);
+  const MealType(this.value, this.label, this.defaultTime, this.timeOptions);
 
   final String value;
   final String label;
+  final String defaultTime;
+  final List<String> timeOptions;
 
   static MealType fromValue(String value) {
     return MealType.values.firstWhere(
@@ -44,6 +61,13 @@ class MealPlan {
   final Recipe? recipe;
 
   static final _dbDateFormat = DateFormat('yyyy-MM-dd');
+
+  String get dateKey => formatDbDate(date);
+
+  String get effectiveTime =>
+      (scheduledTime != null && scheduledTime!.trim().isNotEmpty)
+          ? scheduledTime!.trim()
+          : mealType.defaultTime;
 
   factory MealPlan.fromMap(Map<String, dynamic> map) {
     final recipeMap = map['recipes'] as Map<String, dynamic>?;

@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,8 +6,7 @@ import '../../app_router.dart';
 import '../../core/constants.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
-import '../../data/dummy_ingredients_data.dart';
-import '../../data/dummy_meal_plan_data.dart';
+import '../../models/meal_plan.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/meal_plan_provider.dart';
 import '../../providers/pantry_provider.dart';
@@ -53,53 +53,14 @@ class RecipeDetailScreen extends StatelessWidget {
   final String recipeId;
   final RecipeDetailData? initialRecipe;
 
-  static const _fullDays = [
-    'Senin',
-    'Selasa',
-    'Rabu',
-    'Kamis',
-    'Jumat',
-    'Sabtu',
-    'Minggu',
-  ];
-  static const _months = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
-  String _formatDateLabel(DateTime date) =>
-      '${_fullDays[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]} ${date.year}';
-
   Future<void> _openScheduleSheet(
     BuildContext context,
     RecipeDetailData recipe,
   ) async {
     final mealPlanProvider = maybeRead<MealPlanProvider>(context);
-    final defaultDate = mealPlanProvider?.defaultSelectedDate ??
-        (AppConstants.useDummyData
-            ? DummyMealPlanData.initialSelectedDate
-            : DateTime.now());
+    final defaultDate = mealPlanProvider?.todayDate ?? DateTime.now();
 
-    final preselectedOption = MealPlanRecipeOption(
-      id: recipe.id,
-      title: recipe.title,
-      cookTimeMinutes: recipe.cookTimeMinutes,
-      fallbackColor: recipe.fallbackColor,
-      icon: recipe.icon,
-      imageUrl: recipe.imageUrl,
-    );
-
-    final created = await showModalBottomSheet<DummyMealPlanEntry>(
+    final created = await showModalBottomSheet<MealPlan>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.background,
@@ -109,11 +70,9 @@ class RecipeDetailScreen extends StatelessWidget {
         ),
       ),
       builder: (_) => AddMealPlanSheet(
-        dateKey: DummyMealPlanData.formatDateKey(defaultDate),
-        dateLabel: _formatDateLabel(defaultDate),
-        initialSlot: MealSlotType.lunch,
         initialDate: defaultDate,
-        preselectedRecipe: preselectedOption,
+        initialSlot: MealType.lunch,
+        preselectedRecipe: recipe.toRecipe(),
         allowDateChange: true,
       ),
     );
@@ -140,7 +99,7 @@ class RecipeDetailScreen extends StatelessWidget {
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '${created.recipe.title} dijadwalkan untuk ${created.slot.label} (${created.scheduledTime}).',
+            '${recipe.title} dijadwalkan untuk ${created.mealType.label} (${created.effectiveTime}).',
           ),
           action: hasRouter
               ? SnackBarAction(
@@ -160,7 +119,7 @@ class RecipeDetailScreen extends StatelessWidget {
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final pantryProvider = maybeWatch<PantryProvider>(context);
 
-    final recipe = initialRecipe ?? recipeProvider?.findById(recipeId);
+    final recipe = initialRecipe ?? recipeProvider?.findDetailById(recipeId);
     if (recipe == null) {
       return Scaffold(
         backgroundColor: AppColors.background,
@@ -181,10 +140,10 @@ class RecipeDetailScreen extends StatelessWidget {
       );
     }
 
-    final ownedNames = pantryProvider?.rawOwnedNames ??
-        DummyIngredientsData.initialItems().map((e) => e.name).toList();
+    final ownedNames = pantryProvider?.rawOwnedNames ?? const <String>[];
+    final hasPantryItems = ownedNames.isNotEmpty;
     final match = IngredientMatcher.evaluate(
-      requiredIngredients: recipe.ingredients,
+      requiredIngredients: recipe.ingredientNames,
       ownedIngredients: ownedNames,
     );
     final isFav = recipeProvider?.isFavorite(recipe.id) ?? false;
@@ -348,7 +307,9 @@ class RecipeDetailScreen extends StatelessWidget {
                         ),
                         _MetaPill(
                           icon: Icons.check_circle_outline_rounded,
-                          label: 'Cocok ${match.matchPercent}%',
+                          label: hasPantryItems
+                              ? 'Cocok ${match.matchPercent}%'
+                              : 'Input bahanmu',
                           highlighted: true,
                         ),
                       ],
@@ -393,11 +354,31 @@ class RecipeDetailScreen extends StatelessWidget {
                           const SizedBox(height: 12),
                           for (final ingredient in recipe.ingredients)
                             _IngredientStatusRow(
-                              name: ingredient,
-                              isOwned: match.isIngredientOwned(ingredient),
-                              isBasic: match.isIngredientBasic(ingredient),
+                              label: ingredient.displayLabel,
+                              isOwned: match.isIngredientOwned(ingredient.name),
+                              isBasic: match.isIngredientBasic(ingredient.name),
                             ),
-                          if (match.missingIngredients.isNotEmpty) ...[
+                          if (!hasPantryItems) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.background.withValues(
+                                  alpha: 0.78,
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: const Text(
+                                'Tambahkan bahan di tab Bahan agar Menumi bisa menandai bahan yang sudah kamu miliki.',
+                                style: TextStyle(
+                                  color: AppColors.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ] else if (match.missingIngredients.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             Container(
                               width: double.infinity,
@@ -522,14 +503,12 @@ class _HeroHeaderImage extends StatelessWidget {
     final url = recipe.imageUrl;
     if (url == null || url.isEmpty) return _fallback();
 
-    return Image.network(
-      url,
+    return CachedNetworkImage(
+      imageUrl: url,
       fit: BoxFit.cover,
-      errorBuilder: (_, _, _) => _fallback(),
-      loadingBuilder: (context, child, loadingProgress) {
-        if (loadingProgress == null) return child;
-        return _fallback();
-      },
+      alignment: Alignment.center,
+      placeholder: (_, _) => _fallback(),
+      errorWidget: (_, _, _) => _fallback(),
     );
   }
 }
@@ -581,12 +560,12 @@ class _MetaPill extends StatelessWidget {
 
 class _IngredientStatusRow extends StatelessWidget {
   const _IngredientStatusRow({
-    required this.name,
+    required this.label,
     required this.isOwned,
     required this.isBasic,
   });
 
-  final String name;
+  final String label;
   final bool isOwned;
   final bool isBasic;
 
@@ -611,7 +590,7 @@ class _IngredientStatusRow extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              name,
+              label,
               style: TextStyle(
                 color: available
                     ? AppColors.textPrimary
