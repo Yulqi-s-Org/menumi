@@ -127,6 +127,20 @@ create policy "read recipe ingredients" on public.recipe_ingredients
   using (true);
 
 -- =========================================================
+-- Data API Grants (wajib pada project Supabase dengan opt-in exposure)
+-- Katalog resep read-only untuk authenticated; data user dibatasi RLS.
+-- =========================================================
+grant select on table public.recipes to authenticated;
+grant select on table public.recipe_ingredients to authenticated;
+grant select, insert, update, delete on table public.recipes to service_role;
+grant select, insert, update, delete on table public.recipe_ingredients to service_role;
+
+grant select, insert, update, delete on table public.pantry_items to authenticated, service_role;
+grant select, insert, update, delete on table public.meal_plans to authenticated, service_role;
+grant select, insert, update, delete on table public.favorite_recipes to authenticated, service_role;
+grant select, insert, update, delete on table public.shopping_items to authenticated, service_role;
+
+-- =========================================================
 -- Hapus akun (dipanggil dari Flutter: supabase.rpc('delete_user'))
 -- Semua data user ikut terhapus karena "on delete cascade".
 -- =========================================================
