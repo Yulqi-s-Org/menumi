@@ -5,32 +5,235 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Kebijakan Privasi - Menumi</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #1f2a1f; }
-    h1 { color: #600008; }
+    :root {
+      --primary: #600008;
+      --primary-dark: #470006;
+      --blush: #ECCAC5;
+      --bg: #F5EBDC;
+      --surface: #FFFFFF;
+      --text: #3B1215;
+      --muted: #735B5B;
+      --border: #D9B8B2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background-color: var(--primary);
+      color: #FFFFFF;
+      padding: 28px 20px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.75rem;
+      letter-spacing: 0.2px;
+    }
+    header p {
+      margin: 0;
+      font-size: 0.95rem;
+      opacity: 0.9;
+    }
+    nav {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    nav a {
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 0.88rem;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+    nav a:hover, nav a.active {
+      background-color: #FFFFFF;
+      color: var(--primary);
+      font-weight: 600;
+    }
+    main {
+      max-width: 780px;
+      margin: 28px auto 48px;
+      padding: 0 18px;
+    }
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(96, 0, 8, 0.05);
+    }
+    .meta {
+      background-color: #FBF4F2;
+      border-left: 4px solid var(--primary);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      margin-bottom: 18px;
+      color: var(--text);
+    }
+    h2 {
+      color: var(--primary);
+      font-size: 1.2rem;
+      margin: 0 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 {
+      color: var(--primary-dark);
+      font-size: 1rem;
+      margin: 14px 0 6px;
+    }
+    p { margin: 0 0 10px; }
+    ul {
+      margin: 6px 0 12px;
+      padding-left: 22px;
+    }
+    li { margin-bottom: 6px; }
+    a { color: var(--primary); }
+    .highlight {
+      background-color: #FBF4F2;
+      border: 1px solid var(--blush);
+      border-radius: 10px;
+      padding: 12px 16px;
+      margin-top: 10px;
+    }
+    footer {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 0 18px 36px;
+    }
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.45rem; }
+      .card { padding: 18px 18px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Kebijakan Privasi Menumi</h1>
-  <p><i>Terakhir diperbarui: 15 Desember 2026</i></p>
+  <header>
+    <h1>Kebijakan Privasi Menumi</h1>
+    <p>Pengembang: Albireo &bull; Paket Aplikasi: <code>app.project.menumi</code></p>
+    <nav>
+      <a href="index.html">Beranda</a>
+      <a href="privacy.html" class="active">Kebijakan Privasi</a>
+      <a href="hapus-akun.html">Hapus Akun</a>
+    </nav>
+  </header>
 
-  <p>Menumi dibuat oleh Albireo sebagai tugas mata kuliah Pengembangan Aplikasi Mobile. Halaman ini menjelaskan data apa yang dikumpulkan dan bagaimana data itu digunakan.</p>
+  <main>
+    <div class="card">
+      <div class="meta">
+        <strong>Terakhir diperbarui:</strong> 28 Desember 2026<br>
+        Menumi dikembangkan oleh <strong>Albireo</strong> sebagai aplikasi perencana menu dan rekomendasi resep berdasarkan bahan makanan yang dimiliki pengguna. Kebijakan ini menjelaskan bagaimana kami mengumpulkan, menggunakan, menyimpan, dan melindungi data Anda saat menggunakan aplikasi Android Menumi (<code>app.project.menumi</code>).
+      </div>
+      <p>Dengan mendaftar atau menggunakan Menumi, Anda menyetujui pengumpulan dan penggunaan informasi sesuai dengan kebijakan ini.</p>
+    </div>
 
-  <h2>Data yang dikumpulkan</h2>
-  <ul>
-    <li><b>Informasi akun:</b> nama, alamat email, dan password (password disimpan terenkripsi oleh Supabase).</li>
-    <li><b>Data aplikasi:</b> daftar bahan makanan, jadwal makan, dan daftar belanja yang kamu masukkan.</li>
-  </ul>
+    <section class="card">
+      <h2>1. Informasi yang Kami Kumpulkan</h2>
+      <p>Kami hanya mengumpulkan data yang diperlukan agar fitur aplikasi dapat berfungsi dengan baik:</p>
 
-  <h2>Penggunaan data</h2>
-  <p>Data hanya digunakan untuk menjalankan fitur aplikasi: menyimpan bahan, memberi rekomendasi resep, dan menyusun jadwal makan. Data tidak dijual dan tidak dibagikan kepada pihak ketiga untuk iklan.</p>
+      <h3>a. Informasi Akun</h3>
+      <ul>
+        <li><strong>Nama tampilan:</strong> digunakan untuk personalisasi sapaan dan profil di dalam aplikasi.</li>
+        <li><strong>Alamat email:</strong> digunakan untuk autentikasi (masuk, daftar, verifikasi akun, dan atur ulang kata sandi).</li>
+        <li><strong>Kata sandi:</strong> diproses dan disimpan secara terenkripsi oleh layanan autentikasi Supabase Auth. Pengembang tidak dapat melihat kata sandi asli Anda.</li>
+        <li><strong>Foto profil (opsional):</strong> hanya dikumpulkan apabila Anda memilih untuk mengunggah foto profil dari perangkat Anda.</li>
+      </ul>
 
-  <h2>Penyimpanan &amp; keamanan</h2>
-  <p>Data disimpan di layanan Supabase dan dikirim melalui koneksi terenkripsi (HTTPS). Setiap pengguna hanya dapat mengakses datanya sendiri.</p>
+      <h3>b. Data Aplikasi (Konten Pengguna)</h3>
+      <ul>
+        <li><strong>Daftar bahan makanan (pantry):</strong> nama bahan, jumlah, satuan, dan kategori yang Anda masukkan untuk pencocokan resep.</li>
+        <li><strong>Jadwal makan harian (meal plan):</strong> resep yang Anda pilih beserta tanggal, waktu makan (sarapan, makan siang, makan malam), dan jam pengingat.</li>
+        <li><strong>Resep favorit:</strong> daftar resep yang Anda tandai sebagai favorit.</li>
+        <li><strong>Data pendukung daftar belanja:</strong> disimpan apabila Anda menambahkan item pendukung terkait kebutuhan bahan.</li>
+      </ul>
 
-  <h2>Penghapusan data</h2>
-  <p>Kamu dapat menghapus akun beserta seluruh data kapan saja melalui menu <b>Profil &gt; Hapus Akun</b> di aplikasi, atau melalui <a href="hapus-akun.html">halaman permintaan hapus akun</a>.</p>
+      <h3>c. Data Lokal di Perangkat</h3>
+      <ul>
+        <li><strong>Sesi masuk (session token):</strong> disimpan lokal di perangkat agar Anda tidak perlu masuk ulang setiap kali membuka aplikasi.</li>
+        <li><strong>Cache gambar resep:</strong> disimpan sementara di penyimpanan internal aplikasi untuk mempercepat pemuatan dan menghemat kuota internet.</li>
+        <li><strong>Jadwal pengingat notifikasi lokal:</strong> disimpan langsung di perangkat untuk membunyikan pengingat sebelum waktu makan.</li>
+      </ul>
+    </section>
 
-  <h2>Kontak</h2>
-  <p>Pertanyaan tentang kebijakan ini dapat dikirim ke <b>yulqiaulia7@gmail.com</b>.</p>
+    <section class="card">
+      <h2>2. Izin Perangkat yang Digunakan</h2>
+      <p>Aplikasi Menumi dapat meminta izin Android berikut:</p>
+      <ul>
+        <li><strong>Internet (<code>INTERNET</code>):</strong> wajib untuk login, registrasi, sinkronisasi bahan/jadwal/favorit dengan server, dan memuat foto resep.</li>
+        <li><strong>Notifikasi (<code>POST_NOTIFICATIONS</code> &amp; <code>RECEIVE_BOOT_COMPLETED</code>):</strong> opsional, hanya digunakan untuk menampilkan pengingat lokal 30 menit sebelum jadwal makan yang Anda buat, serta memulihkan jadwal pengingat setelah perangkat dinyalakan ulang. Pengingat ini berjalan secara lokal di perangkat Anda.</li>
+        <li><strong>Galeri / Foto / Kamera (opsional):</strong> hanya diminta saat Anda memilih untuk mengunggah atau mengganti foto profil di halaman Profil.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>3. Cara Kami Menggunakan Data</h2>
+      <p>Data yang dikumpulkan hanya digunakan untuk:</p>
+      <ul>
+        <li>Menyediakan dan memelihara akun serta autentikasi pengguna.</li>
+        <li>Menyimpan daftar bahan makanan dan mencocokkannya dengan katalog resep untuk memberi rekomendasi yang relevan.</li>
+        <li>Mengelola jadwal makan harian, resep favorit, dan pengingat waktu makan lokal.</li>
+        <li>Menampilkan serta memperbarui informasi profil Anda (nama, kata sandi, dan foto profil).</li>
+        <li>Merespons pertanyaan, bantuan teknis, atau permintaan penghapusan akun yang Anda kirimkan.</li>
+      </ul>
+      <div class="highlight">
+        <strong>Komitmen Privasi:</strong> Menumi <strong>tidak menampilkan iklan</strong>, <strong>tidak melakukan pelacakan lintas aplikasi</strong>, dan <strong>tidak menjual, menyewakan, maupun membagikan data pribadi Anda kepada pihak ketiga untuk keperluan pemasaran</strong>.
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Layanan Pihak Ketiga &amp; Keamanan Data</h2>
+      <p>Menumi menggunakan layanan <strong>Supabase</strong> sebagai infrastruktur backend (basis data, autentikasi pengguna, dan penyimpanan file foto profil). Data dikirim melalui koneksi terenkripsi (<strong>HTTPS/TLS</strong>), dan setiap pengguna hanya dapat mengakses datanya sendiri melalui kebijakan <em>Row Level Security (RLS)</em>.</p>
+      <p>Untuk informasi lebih lanjut mengenai cara Supabase menangani data, Anda dapat membaca <a href="https://supabase.com/privacy" target="_blank" rel="noopener noreferrer">Kebijakan Privasi Supabase</a>.</p>
+      <p>Meskipun kami berupaya menjaga keamanan data dengan praktik terbaik yang wajar, tidak ada metode transmisi melalui internet atau penyimpanan elektronik yang 100% bebas risiko. Kami mendorong Anda untuk menggunakan kata sandi yang kuat dan tidak membagikannya kepada orang lain.</p>
+    </section>
+
+    <section class="card">
+      <h2>5. Retensi &amp; Penghapusan Data</h2>
+      <p>Kami menyimpan data akun dan konten aplikasi Anda selama akun Anda masih aktif. Anda dapat mengubah atau menghapus bahan makanan, jadwal makan, serta resep favorit kapan saja secara langsung di dalam aplikasi.</p>
+      <p>Anda juga berhak menghapus akun beserta seluruh data terkait secara permanen melalui:</p>
+      <ul>
+        <li><strong>Di dalam aplikasi:</strong> buka tab <strong>Profil &gt; Hapus Akun</strong>, ketik <code>HAPUS</code>, lalu konfirmasi.</li>
+        <li><strong>Melalui halaman web / email:</strong> ikuti panduan pada halaman <a href="hapus-akun.html">Permintaan Hapus Akun Menumi</a>.</li>
+      </ul>
+    </section>
+
+    <section class="card">
+      <h2>6. Privasi Anak-Anak</h2>
+      <p>Menumi tidak ditujukan secara khusus untuk anak-anak di bawah usia 13 tahun, dan kami tidak dengan sengaja mengumpulkan data pribadi dari anak-anak di bawah usia 13 tahun. Apabila Anda mengetahui bahwa seorang anak di bawah 13 tahun telah memberikan informasi pribadi kepada kami, silakan hubungi kami melalui email di bawah agar data tersebut dapat segera dihapus.</p>
+    </section>
+
+    <section class="card">
+      <h2>7. Perubahan Kebijakan Privasi</h2>
+      <p>Kebijakan privasi ini dapat diperbarui dari waktu ke waktu seiring perkembangan fitur aplikasi atau penyesuaian ketentuan layanan. Setiap perubahan akan ditampilkan pada halaman ini dengan memperbarui tanggal <strong>Terakhir diperbarui</strong> di bagian atas halaman.</p>
+    </section>
+
+    <section class="card">
+      <h2>8. Kontak Kami</h2>
+      <p>Jika Anda memiliki pertanyaan, masukan, atau permintaan terkait kebijakan privasi dan data pribadi Anda di aplikasi Menumi, silakan hubungi kami:</p>
+      <ul>
+        <li><strong>Pengembang:</strong> Albireo</li>
+        <li><strong>Email:</strong> <a href="mailto:yulqiaulia7@gmail.com">yulqiaulia7@gmail.com</a></li>
+        <li><strong>Halaman terkait:</strong> <a href="hapus-akun.html">Hapus Akun</a> &bull; <a href="index.html">Beranda</a></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    &copy; 2026 Albireo &mdash; Menumi (<code>app.project.menumi</code>)
+  </footer>
 </body>
 </html>

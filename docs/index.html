@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Menumi - Dokumen Privasi &amp; Akun</title>
+  <style>
+    :root {
+      --primary: #600008;
+      --primary-dark: #470006;
+      --blush: #ECCAC5;
+      --bg: #F5EBDC;
+      --surface: #FFFFFF;
+      --text: #3B1215;
+      --muted: #735B5B;
+      --border: #D9B8B2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background-color: var(--primary);
+      color: #FFFFFF;
+      padding: 36px 20px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+    }
+    header p {
+      margin: 0 auto;
+      max-width: 560px;
+      font-size: 0.98rem;
+      opacity: 0.92;
+    }
+    main {
+      flex: 1;
+      max-width: 720px;
+      width: 100%;
+      margin: 36px auto;
+      padding: 0 18px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+    }
+    a.card {
+      display: block;
+      text-decoration: none;
+      color: inherit;
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(96, 0, 8, 0.05);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    a.card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.2rem;
+      color: var(--primary);
+    }
+    .card p {
+      margin: 0 0 14px;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .btn {
+      display: inline-block;
+      background-color: var(--primary);
+      color: #FFFFFF;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+    .info {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .info a { color: var(--primary); }
+    footer {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 16px 18px 32px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Menumi</h1>
+    <p>Aplikasi perencana menu &amp; rekomendasi resep harian berdasarkan bahan makanan yang ada di dapurmu.</p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <a class="card" href="privacy.html">
+        <h2>Kebijakan Privasi</h2>
+        <p>Informasi lengkap tentang data yang dikumpulkan, izin perangkat, keamanan Supabase, dan hak pengguna.</p>
+        <span class="btn">Baca Kebijakan Privasi &rarr;</span>
+      </a>
+      <a class="card" href="hapus-akun.html">
+        <h2>Permintaan Hapus Akun</h2>
+        <p>Panduan menghapus akun Menumi beserta seluruh data pribadi secara permanen melalui aplikasi atau email.</p>
+        <span class="btn">Lihat Panduan Hapus Akun &rarr;</span>
+      </a>
+    </div>
+    <p class="info">
+      Paket aplikasi: <code>app.project.menumi</code> &bull; Pengembang: <strong>Albireo</strong><br>
+      Kontak: <a href="mailto:yulqiaulia7@gmail.com">yulqiaulia7@gmail.com</a>
+    </p>
+  </main>
+
+  <footer>
+    &copy; 2026 Albireo &mdash; Menumi
+  </footer>
+</body>
+</html>

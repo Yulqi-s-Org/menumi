@@ -5,34 +5,181 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hapus Akun - Menumi</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; line-height: 1.6; color: #1f2a1f; }
-    h1 { color: #600008; }
-    .box { background: #f7f8f5; border: 1px solid #e0e4dc; border-radius: 12px; padding: 16px 20px; }
+    :root {
+      --primary: #600008;
+      --primary-dark: #470006;
+      --blush: #ECCAC5;
+      --bg: #F5EBDC;
+      --surface: #FFFFFF;
+      --text: #3B1215;
+      --muted: #735B5B;
+      --border: #D9B8B2;
+      --danger: #C62828;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    header {
+      background-color: var(--primary);
+      color: #FFFFFF;
+      padding: 28px 20px;
+      text-align: center;
+    }
+    header h1 {
+      margin: 0 0 6px;
+      font-size: 1.75rem;
+    }
+    header p {
+      margin: 0;
+      font-size: 0.95rem;
+      opacity: 0.9;
+    }
+    nav {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 16px;
+    }
+    nav a {
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 0.88rem;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+    nav a:hover, nav a.active {
+      background-color: #FFFFFF;
+      color: var(--primary);
+      font-weight: 600;
+    }
+    main {
+      max-width: 780px;
+      margin: 28px auto 48px;
+      padding: 0 18px;
+    }
+    .card {
+      background-color: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 8px rgba(96, 0, 8, 0.05);
+    }
+    .meta {
+      background-color: #FBF4F2;
+      border-left: 4px solid var(--primary);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+      margin-bottom: 10px;
+    }
+    h2 {
+      color: var(--primary);
+      font-size: 1.2rem;
+      margin: 0 0 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    p { margin: 0 0 10px; }
+    ol, ul {
+      margin: 6px 0 12px;
+      padding-left: 22px;
+    }
+    li { margin-bottom: 6px; }
+    a { color: var(--primary); }
+    .box {
+      background-color: #FBF4F2;
+      border: 1px solid var(--blush);
+      border-radius: 12px;
+      padding: 14px 18px;
+    }
+    .warning {
+      background-color: #FDF2F2;
+      border-left: 4px solid var(--danger);
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-top: 12px;
+      font-size: 0.94rem;
+    }
+    footer {
+      text-align: center;
+      font-size: 0.85rem;
+      color: var(--muted);
+      padding: 0 18px 36px;
+    }
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.45rem; }
+      .card { padding: 18px 18px; }
+    }
   </style>
 </head>
 <body>
-  <h1>Hapus Akun Menumi</h1>
-  <p>Kamu bisa menghapus akun Menumi beserta seluruh datanya dengan salah satu cara berikut.</p>
+  <header>
+    <h1>Hapus Akun Menumi</h1>
+    <p>Pengembang: Albireo &bull; Paket Aplikasi: <code>app.project.menumi</code></p>
+    <nav>
+      <a href="index.html">Beranda</a>
+      <a href="privacy.html">Kebijakan Privasi</a>
+      <a href="hapus-akun.html" class="active">Hapus Akun</a>
+    </nav>
+  </header>
 
-  <h2>Cara 1 — Dari dalam aplikasi</h2>
-  <ol>
-    <li>Buka aplikasi Menumi dan login.</li>
-    <li>Buka tab <b>Profil</b>.</li>
-    <li>Tekan <b>Hapus Akun</b>, ketik <b>HAPUS</b>, lalu konfirmasi.</li>
-  </ol>
+  <main>
+    <div class="card">
+      <div class="meta">
+        <strong>Terakhir diperbarui:</strong> 28 Desember 2026<br>
+        Anda dapat menghapus akun <strong>Menumi</strong> (<code>app.project.menumi</code>) beserta seluruh data yang tersimpan menggunakan salah satu dari dua cara di bawah ini.
+      </div>
+    </div>
 
-  <h2>Cara 2 — Lewat email</h2>
-  <div class="box">
-    <p>Kirim email ke <b>yulqiaulia7@gmail.com</b> dengan subjek <b>"Hapus Akun Menumi"</b> dari alamat email yang terdaftar di aplikasi. Permintaan diproses paling lambat 7 hari.</p>
-  </div>
+    <section class="card">
+      <h2>Cara 1 &mdash; Langsung dari Dalam Aplikasi (Instan)</h2>
+      <ol>
+        <li>Buka aplikasi <strong>Menumi</strong> dan masuk ke akun Anda.</li>
+        <li>Buka tab <strong>Profil</strong>.</li>
+        <li>Tekan menu <strong>Hapus Akun</strong>.</li>
+        <li>Ketik <code>HAPUS</code> pada kolom konfirmasi, lalu tekan tombol konfirmasi.</li>
+      </ol>
+      <p>Akun dan seluruh data Anda pada server akan langsung dihapus secara permanen.</p>
+    </section>
 
-  <h2>Data yang dihapus</h2>
-  <ul>
-    <li>Akun (nama, email, password)</li>
-    <li>Daftar bahan makanan</li>
-    <li>Jadwal makan (meal plan)</li>
-    <li>Daftar belanja</li>
-  </ul>
-  <p>Semua data di atas dihapus permanen dan tidak disimpan setelah akun dihapus.</p>
+    <section class="card">
+      <h2>Cara 2 &mdash; Melalui Permintaan Email</h2>
+      <div class="box">
+        <p>Jika Anda sudah tidak dapat mengakses aplikasi, kirimkan email ke <a href="mailto:yulqiaulia7@gmail.com?subject=Hapus%20Akun%20Menumi"><strong>yulqiaulia7@gmail.com</strong></a> dengan subjek <strong>&ldquo;Hapus Akun Menumi&rdquo;</strong> dari alamat email yang terdaftar di aplikasi.</p>
+        <p style="margin-bottom: 0;">Permintaan Anda akan diverifikasi dan diproses paling lambat <strong>7 hari kerja</strong>.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Data yang Dihapus</h2>
+      <p>Ketika akun dihapus, seluruh data berikut ikut dihapus:</p>
+      <ul>
+        <li>Informasi akun (nama tampilan, alamat email, dan kata sandi terenkripsi)</li>
+        <li>Foto profil yang pernah diunggah (jika ada)</li>
+        <li>Daftar bahan makanan (pantry)</li>
+        <li>Jadwal makan harian (meal plan)</li>
+        <li>Daftar resep favorit</li>
+        <li>Data pendukung daftar belanja</li>
+      </ul>
+      <div class="warning">
+        <strong>Perhatian:</strong> Penghapusan akun bersifat <strong>permanen dan tidak dapat dibatalkan</strong>. Setelah proses selesai, tidak ada data pribadi yang disimpan kembali oleh pengembang.
+      </div>
+      <p style="margin-top: 14px; margin-bottom: 0;">Pelajari lebih lanjut di <a href="privacy.html">Kebijakan Privasi Menumi</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    &copy; 2026 Albireo &mdash; Menumi (<code>app.project.menumi</code>)
+  </footer>
 </body>
 </html>
