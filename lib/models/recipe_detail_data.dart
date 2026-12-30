@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/explore_catalog.dart';
+import '../l10n/app_localizations.dart';
 import 'recipe.dart';
 
 /// Satu baris bahan pada halaman Detail Resep beserta takarannya.
@@ -57,7 +58,8 @@ class RecipeDetailData {
     return RecipeDetailData(
       id: recipe.id,
       title: recipe.title,
-      description: recipe.description ?? 'Resep masakan rumahan praktis.',
+      description:
+          recipe.description ?? AppLocalizations.current.defaultRecipeDescription,
       cookTimeMinutes: recipe.cookTime ?? 20,
       servings: recipe.servings ?? 2,
       ingredients: recipe.ingredients

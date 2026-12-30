@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
 import '../models/meal_plan.dart';
 import '../services/meal_plan_service.dart';
 import '../services/notification_service.dart';
@@ -77,9 +78,10 @@ class MealPlanProvider extends ChangeNotifier {
       _hasLoaded = true;
       _notificationService?.syncMealReminders(_entries);
     } on PostgrestException catch (e) {
-      _errorMessage = 'Gagal memuat jadwal: ${e.message}';
+      _errorMessage =
+          '${AppLocalizations.current.loadMealPlansErrorPrefix}: ${e.message}';
     } catch (_) {
-      _errorMessage = 'Tidak dapat terhubung. Periksa koneksi internet kamu.';
+      _errorMessage = AppLocalizations.current.networkError;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -97,7 +99,7 @@ class MealPlanProvider extends ChangeNotifier {
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) {
-      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+      throw StateError(AppLocalizations.current.sessionExpiredError);
     }
 
     final created = await service.addMealPlan(

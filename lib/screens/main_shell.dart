@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
 import '../core/provider_helpers.dart';
+import '../l10n/app_localizations.dart';
+import '../providers/locale_provider.dart';
 import '../providers/pantry_provider.dart';
 
 /// Kerangka utama setelah login: berisi Bottom Navigation Bar sesuai desain Figma
@@ -25,6 +27,8 @@ class MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final currentIndex = navigationShell.currentIndex;
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final showAddIngredientHighlight = pantryProvider != null &&
@@ -53,64 +57,73 @@ class MainShell extends StatelessWidget {
           child: SizedBox(
             height: 74,
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _NavIconItem(
-                  label: 'Home',
-                  isSelected: currentIndex == 0,
-                  onTap: () => _onTap(0),
-                  icon: _FigmaNavIcon(
-                    size: const Size(28, 26),
-                    painter: _HomeNavPainter(
-                      color: _iconColor(currentIndex == 0),
-                      cutoutColor: AppColors.navBackground,
+                Expanded(
+                  child: _NavIconItem(
+                    label: l10n.navHome,
+                    isSelected: currentIndex == 0,
+                    onTap: () => _onTap(0),
+                    icon: _FigmaNavIcon(
+                      size: const Size(28, 26),
+                      painter: _HomeNavPainter(
+                        color: _iconColor(currentIndex == 0),
+                        cutoutColor: AppColors.navBackground,
+                      ),
                     ),
                   ),
                 ),
-                _NavIconItem(
-                  label: 'Explore',
-                  isSelected: currentIndex == 1,
-                  onTap: () => _onTap(1),
-                  icon: _FigmaNavIcon(
-                    size: const Size(28, 26),
-                    painter: _SearchNavPainter(
-                      color: _iconColor(currentIndex == 1),
+                Expanded(
+                  child: _NavIconItem(
+                    label: l10n.navExplore,
+                    isSelected: currentIndex == 1,
+                    onTap: () => _onTap(1),
+                    icon: _FigmaNavIcon(
+                      size: const Size(28, 26),
+                      painter: _SearchNavPainter(
+                        color: _iconColor(currentIndex == 1),
+                      ),
                     ),
                   ),
                 ),
-                _NavIconItem(
-                  label: 'Bahan',
-                  isSelected: currentIndex == 2,
-                  showHighlight: showAddIngredientHighlight,
-                  onTap: () => _onTap(2),
-                  icon: _FigmaNavIcon(
-                    size: const Size(38, 28),
-                    painter: _AddIngredientNavPainter(
-                      color: _iconColor(currentIndex == 2),
-                      cutoutColor: AppColors.navBackground,
+                Expanded(
+                  child: _NavIconItem(
+                    label: l10n.navIngredients,
+                    isSelected: currentIndex == 2,
+                    showHighlight: showAddIngredientHighlight,
+                    onTap: () => _onTap(2),
+                    icon: _FigmaNavIcon(
+                      size: const Size(38, 28),
+                      painter: _AddIngredientNavPainter(
+                        color: _iconColor(currentIndex == 2),
+                        cutoutColor: AppColors.navBackground,
+                      ),
                     ),
                   ),
                 ),
-                _NavIconItem(
-                  label: 'Jadwal',
-                  isSelected: currentIndex == 3,
-                  onTap: () => _onTap(3),
-                  icon: _FigmaNavIcon(
-                    size: const Size(32, 24),
-                    painter: _ScheduleNavPainter(
-                      color: _iconColor(currentIndex == 3),
-                      cutoutColor: AppColors.navBackground,
+                Expanded(
+                  child: _NavIconItem(
+                    label: l10n.navMealPlan,
+                    isSelected: currentIndex == 3,
+                    onTap: () => _onTap(3),
+                    icon: _FigmaNavIcon(
+                      size: const Size(32, 24),
+                      painter: _ScheduleNavPainter(
+                        color: _iconColor(currentIndex == 3),
+                        cutoutColor: AppColors.navBackground,
+                      ),
                     ),
                   ),
                 ),
-                _NavIconItem(
-                  label: 'Profil',
-                  isSelected: currentIndex == 4,
-                  onTap: () => _onTap(4),
-                  icon: _FigmaNavIcon(
-                    size: const Size(28, 26),
-                    painter: _ProfileNavPainter(
-                      color: _iconColor(currentIndex == 4),
+                Expanded(
+                  child: _NavIconItem(
+                    label: l10n.navProfile,
+                    isSelected: currentIndex == 4,
+                    onTap: () => _onTap(4),
+                    icon: _FigmaNavIcon(
+                      size: const Size(28, 26),
+                      painter: _ProfileNavPainter(
+                        color: _iconColor(currentIndex == 4),
+                      ),
                     ),
                   ),
                 ),
@@ -146,10 +159,14 @@ class _NavIconItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return Semantics(
       button: true,
       selected: isSelected,
-      label: showHighlight ? '$label, tambah bahan pertamamu' : label,
+      label: showHighlight
+          ? l10n.navIngredientsFirstTimeSemantics(label)
+          : label,
       child: Tooltip(
         message: label,
         child: InkResponse(
@@ -158,7 +175,6 @@ class _NavIconItem extends StatelessWidget {
           splashColor: AppColors.blush.withValues(alpha: 0.6),
           highlightColor: AppColors.blush.withValues(alpha: 0.35),
           child: SizedBox(
-            width: 64,
             height: 64,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -205,17 +221,24 @@ class _NavIconItem extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isSelected
-                        ? AppColors.primary
-                        : AppColors.primary.withValues(alpha: 0.72),
-                    fontSize: 10.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                    height: 1.1,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.primary.withValues(alpha: 0.72),
+                        fontSize: 10.5,
+                        fontWeight:
+                            isSelected ? FontWeight.w800 : FontWeight.w500,
+                        height: 1.1,
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),

@@ -1,6 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -9,10 +8,12 @@ import '../../core/constants.dart';
 import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/meal_plan.dart';
 import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/meal_plan_provider.dart';
 import '../../providers/pantry_provider.dart';
 import '../../providers/recipe_provider.dart';
@@ -49,12 +50,12 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  String _greeting() {
+  String _greeting(AppLocalizations l10n) {
     final hour = DateTime.now().hour;
-    if (hour < 11) return 'Selamat Pagi';
-    if (hour < 15) return 'Selamat Siang';
-    if (hour < 18) return 'Selamat Sore';
-    return 'Selamat Malam';
+    if (hour < 11) return l10n.greetingMorning;
+    if (hour < 15) return l10n.greetingAfternoon;
+    if (hour < 18) return l10n.greetingEvening;
+    return l10n.greetingNight;
   }
 
   void _goToHeroPage(int targetIndex, int total) {
@@ -150,6 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       builder: (sheetContext) {
+        final l10n = AppLocalizations.of(sheetContext);
         return SafeArea(
           top: false,
           child: Padding(
@@ -169,9 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Jadwal Makan Hari Ini',
-                  style: TextStyle(
+                Text(
+                  l10n.todayScheduleSheetTitle,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -179,11 +181,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 12),
                 if (todayMeals.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Text(
-                      'Belum ada jadwal makan hari ini. Susun menu harianmu supaya lebih teratur.',
-                      style: TextStyle(
+                      l10n.todayScheduleEmpty,
+                      style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 13.5,
                         height: 1.4,
@@ -213,7 +215,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                '${meal.mealType.label}: ${meal.recipe?.title ?? 'Resep'}',
+                                '${l10n.mealTypeLabel(meal.mealType)}: ${meal.recipe?.title ?? l10n.recipeFallbackTitle}',
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
                                   fontSize: 13.5,
@@ -226,9 +228,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Pengingat lokal otomatis aktif 30 menit sebelum jam makan yang kamu jadwalkan.',
-                  style: TextStyle(
+                Text(
+                  l10n.todayScheduleReminderNote,
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 12,
                     height: 1.35,
@@ -240,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Navigator.of(sheetContext).pop();
                     context.go(AppRoutes.mealPlan);
                   },
-                  child: const Text('Buka Jadwal Makan'),
+                  child: Text(l10n.openMealPlanButton),
                 ),
               ],
             ),
@@ -258,15 +260,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final auth = context.watch<AuthProvider>();
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
 
-    final displayName =
-        auth.displayName.trim().isEmpty ? 'Pengguna' : auth.displayName.trim();
+    final displayName = auth.displayName.trim().isEmpty
+        ? l10n.defaultUserName
+        : auth.displayName.trim();
     final initial = displayName[0].toUpperCase();
-    final today = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
+    final today = l10n.formatFullDate(DateTime.now());
 
     final ownedNames = pantryProvider?.rawOwnedNames ?? const <String>[];
     final allRecipes = recipeProvider?.recipes ?? const <Recipe>[];
@@ -305,7 +310,7 @@ class _HomeScreenState extends State<HomeScreen> {
             slivers: [
               SliverToBoxAdapter(
                 child: _HomeHeader(
-                  greeting: _greeting(),
+                  greeting: _greeting(l10n),
                   todayLabel: today,
                   displayName: displayName,
                   avatarInitial: initial,
@@ -355,11 +360,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
 
                       // Section 1: Hero Rekomendasi
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Text(
-                          'Mau Makan Apa Hari Ini?',
-                          style: TextStyle(
+                          l10n.homeQuestionTitle,
+                          style: const TextStyle(
                             color: AppColors.primary,
                             fontSize: 19,
                             fontWeight: FontWeight.w800,
@@ -369,24 +374,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 14),
                       if (recipeProvider?.isLoading == true &&
                           heroItems.isEmpty)
-                        const _HomeHeroPlaceholder(
+                        _HomeHeroPlaceholder(
                           isLoading: true,
-                          message: 'Memuat rekomendasi resep...',
+                          message: l10n.homeLoadingRecipes,
                         )
                       else if (recipeProvider?.errorMessage != null &&
                           heroItems.isEmpty)
                         _HomeHeroPlaceholder(
                           isLoading: false,
                           message: recipeProvider!.errorMessage!,
-                          actionLabel: 'Coba Lagi',
+                          actionLabel: l10n.retry,
                           onAction: () => recipeProvider.load(),
                         )
                       else if (heroItems.isEmpty)
                         _HomeHeroPlaceholder(
                           isLoading: false,
-                          message:
-                              'Belum ada resep tersedia saat ini. Tarik ke bawah untuk memuat ulang.',
-                          actionLabel: 'Muat Ulang',
+                          message: l10n.homeNoRecipesMessage,
+                          actionLabel: l10n.reload,
                           onAction: _refreshAll,
                         )
                       else
@@ -414,11 +418,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 24),
 
                       // Section 2: Rencana Makan Hari Ini
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 20),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Text(
-                          'Lihat Rencana Makanmu Hari ini!',
-                          style: TextStyle(
+                          l10n.homeTodayPlanTitle,
+                          style: const TextStyle(
                             color: AppColors.primary,
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
@@ -481,11 +485,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                       // Section 4 & 5: Koleksi Resep Live berdasarkan Tag
                       if (riceRecipes.isNotEmpty) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            'Cuma Punya Nasi? Lihat Resep Ini!',
-                            style: TextStyle(
+                            l10n.homeRiceCollectionTitle,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 17.5,
                               fontWeight: FontWeight.w800,
@@ -503,11 +507,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         const SizedBox(height: 20),
                       ],
                       if (lowCalRecipes.isNotEmpty) ...[
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 20),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Text(
-                            'Pilihan Makanan Rendah Kalori!',
-                            style: TextStyle(
+                            l10n.homeLowCalCollectionTitle,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 17.5,
                               fontWeight: FontWeight.w800,
@@ -553,9 +557,9 @@ class _HomeSlotDisplay {
 
   bool get isFilled => mealPlan != null;
 
-  String get shortLabel {
+  String shortLabel(String emptyLabel) {
     final title = mealPlan?.recipe?.title ?? '';
-    if (title.isEmpty) return 'Kosong';
+    if (title.isEmpty) return emptyLabel;
     return title.length > 7 ? '${title.substring(0, 6)}...' : title;
   }
 }
@@ -571,6 +575,8 @@ class _OnboardingPersonalizeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return Container(
       key: const Key('home_onboarding_card'),
       padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
@@ -600,18 +606,18 @@ class _OnboardingPersonalizeCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Personalisasi Rekomendasi Menumu',
-                  style: TextStyle(
+                Text(
+                  l10n.onboardingTitle,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Menu utama akan lebih sesuai jika kamu memasukkan bahan yang tersedia di dapurmu. Ketuk tombol di bawah atau ikon Bahan (+) di tengah menu bawah.',
-                  style: TextStyle(
+                Text(
+                  l10n.onboardingBody,
+                  style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 12,
                     height: 1.38,
@@ -619,14 +625,14 @@ class _OnboardingPersonalizeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 _CompactMaroonButton(
-                  label: 'Tambah Bahan Sekarang',
+                  label: l10n.onboardingAction,
                   onTap: onAddIngredients,
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: 'Tutup panduan',
+            tooltip: l10n.dismissGuideTooltip,
             onPressed: onDismiss,
             visualDensity: VisualDensity.compact,
             icon: const Icon(
@@ -717,6 +723,8 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 16, 22),
       child: Column(
@@ -726,7 +734,7 @@ class _HomeHeader extends StatelessWidget {
             child: Stack(
               children: [
                 IconButton(
-                  tooltip: 'Notifikasi',
+                  tooltip: l10n.notificationsTooltip,
                   onPressed: onNotificationTap,
                   icon: const Icon(
                     Icons.notifications_none_rounded,
@@ -781,6 +789,8 @@ class _HomeHeader extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       todayLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: AppColors.blush.withValues(alpha: 0.9),
                         fontSize: 12,
@@ -882,14 +892,16 @@ class _HeroRecommendationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final current = items[activeIndex];
     final recipe = current.recipe;
     final ingredientPreview = recipe.ingredients.isEmpty
         ? '-'
         : recipe.ingredients.take(5).map((i) => i.name).join(', ');
     final matchLine = hasPantryItems && current.summary != null
-        ? 'Cocok ${current.summary!.matchPercent}% dari bahanmu'
-        : 'Input bahanmu untuk melihat kecocokan resep';
+        ? l10n.heroMatchFromPantry(current.summary!.matchPercent)
+        : l10n.heroPromptAddIngredients;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -945,7 +957,7 @@ class _HeroRecommendationCard extends StatelessWidget {
             children: [
               _TriangleArrowButton(
                 direction: _ArrowDirection.left,
-                tooltip: 'Resep sebelumnya',
+                tooltip: l10n.previousRecipeTooltip,
                 onTap: onPrevious,
               ),
               const SizedBox(width: 14),
@@ -968,7 +980,7 @@ class _HeroRecommendationCard extends StatelessWidget {
               const SizedBox(width: 14),
               _TriangleArrowButton(
                 direction: _ArrowDirection.right,
-                tooltip: 'Resep berikutnya',
+                tooltip: l10n.nextRecipeTooltip,
                 onTap: onNext,
               ),
             ],
@@ -996,17 +1008,18 @@ class _HeroRecommendationCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _RecipeInfoLine(
-                        label: 'Bahan Utama: ',
+                        label: l10n.heroMainIngredientsLabel,
                         value: ingredientPreview,
                       ),
                       const SizedBox(height: 3),
                       _RecipeInfoLine(
-                        label: 'Waktu & Porsi: ',
-                        value: '${recipe.cookTimeLabel} • ${recipe.servingsLabel}',
+                        label: l10n.heroTimeServingsLabel,
+                        value:
+                            '${l10n.formatCookTimeMinutes(recipe.cookTime)} • ${l10n.formatServings(recipe.servings)}',
                       ),
                       const SizedBox(height: 3),
                       _RecipeInfoLine(
-                        label: 'Status: ',
+                        label: l10n.heroStatusLabel,
                         value: matchLine,
                       ),
                     ],
@@ -1140,6 +1153,8 @@ class _HourlyMealSlotCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final filled = slot.isFilled;
 
     return Material(
@@ -1177,7 +1192,7 @@ class _HourlyMealSlotCard extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                slot.shortLabel,
+                slot.shortLabel(l10n.homeEmptySlotShortLabel),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1202,6 +1217,8 @@ class _EmptyTodayPlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -1228,18 +1245,18 @@ class _EmptyTodayPlanCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Belum ada rencana makan hari ini',
-                  style: TextStyle(
+                Text(
+                  l10n.homeEmptyTodayTitle,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 14,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 3),
-                const Text(
-                  'Susun menu sarapan, makan siang, atau makan malammu di halaman Jadwal.',
-                  style: TextStyle(
+                Text(
+                  l10n.homeEmptyTodaySubtitle,
+                  style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 11.5,
                     height: 1.35,
@@ -1249,7 +1266,7 @@ class _EmptyTodayPlanCard extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: _CompactMaroonButton(
-                    label: 'Atur Jadwal',
+                    label: l10n.setScheduleButton,
                     onTap: onOpenMealPlan,
                   ),
                 ),
@@ -1273,10 +1290,16 @@ class _FeaturedMealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final recipe = mealPlan.recipe;
-    final title = recipe?.title ?? 'Resep Terjadwal';
+    final title = recipe?.title ?? l10n.recipeFallbackTitle;
+    final mealTypeText = l10n.mealTypeLabel(mealPlan.mealType);
     final description = recipe?.description ??
-        'Menu terjadwal pukul ${mealPlan.effectiveTime} (${mealPlan.mealType.label}).';
+        l10n.scheduledMealDefaultDescription(
+          mealPlan.effectiveTime,
+          mealTypeText,
+        );
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1320,8 +1343,7 @@ class _FeaturedMealCard extends StatelessWidget {
                     children: [
                       TextSpan(text: '$description '),
                       TextSpan(
-                        text:
-                            '${mealPlan.mealType.label} • ${mealPlan.effectiveTime}',
+                        text: '$mealTypeText • ${mealPlan.effectiveTime}',
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -1336,7 +1358,7 @@ class _FeaturedMealCard extends StatelessWidget {
                 Align(
                   alignment: Alignment.centerRight,
                   child: _CompactMaroonButton(
-                    label: 'Lihat Resep',
+                    label: l10n.seeRecipeButton,
                     onTap: onOpenRecipe,
                   ),
                 ),
@@ -1438,7 +1460,7 @@ class _RecipeCollectionBanner extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           _CompactMaroonButton(
-            label: 'Selengkapnya',
+            label: AppLocalizations.of(context).seeAllButton,
             onTap: onOpenAll,
           ),
         ],

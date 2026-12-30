@@ -4,9 +4,11 @@ import '../../core/constants.dart';
 import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/pantry_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/recipe_provider.dart';
 import '../../widgets/explore_recipe_card.dart';
 import '../../widgets/food_photo.dart';
@@ -55,6 +57,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
     List<Recipe> allRecipes,
     List<String> ownedNames,
     RecipeProvider? recipeProvider,
+    AppLocalizations l10n,
   ) {
     final normalizedQuery = _query.trim().toLowerCase();
 
@@ -82,10 +85,16 @@ class _RecipesScreenState extends State<RecipesScreen> {
         final inDesc =
             (recipe.description ?? '').toLowerCase().contains(normalizedQuery);
         final inTags = recipe.tags.any(
-          (t) => t.toLowerCase().contains(normalizedQuery),
+          (t) =>
+              t.toLowerCase().contains(normalizedQuery) ||
+              l10n.exploreTagLabel(t).toLowerCase().contains(normalizedQuery),
         );
-        final inCategory =
-            (recipe.category ?? '').toLowerCase().contains(normalizedQuery);
+        final rawCat = recipe.category ?? '';
+        final inCategory = rawCat.toLowerCase().contains(normalizedQuery) ||
+            l10n
+                .recipeCategoryLabel(recipe.category)
+                .toLowerCase()
+                .contains(normalizedQuery);
         final inIngredients = recipe.ingredients.any(
           (i) => i.name.toLowerCase().contains(normalizedQuery),
         );
@@ -147,6 +156,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
         ),
       ),
       builder: (sheetContext) {
+        final l10n = AppLocalizations.of(sheetContext);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
@@ -165,9 +175,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Urutkan Resep',
-                  style: TextStyle(
+                Text(
+                  l10n.sortSheetTitle,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
@@ -175,7 +185,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
                 const SizedBox(height: 10),
                 _SortOptionTile(
-                  label: 'Rekomendasi Kurasi',
+                  label: l10n.sortRecommended,
                   selected: _sortMode == _ExploreSortMode.recommended,
                   onTap: () {
                     setState(() => _sortMode = _ExploreSortMode.recommended);
@@ -183,7 +193,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   },
                 ),
                 _SortOptionTile(
-                  label: 'Waktu Masak Tercepat',
+                  label: l10n.sortFastest,
                   selected: _sortMode == _ExploreSortMode.fastest,
                   onTap: () {
                     setState(() => _sortMode = _ExploreSortMode.fastest);
@@ -191,7 +201,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   },
                 ),
                 _SortOptionTile(
-                  label: 'Kecocokan Bahan Tertinggi',
+                  label: l10n.sortHighestMatch,
                   selected: _sortMode == _ExploreSortMode.highestMatch,
                   onTap: () {
                     setState(() => _sortMode = _ExploreSortMode.highestMatch);
@@ -207,7 +217,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                         Navigator.of(sheetContext).pop();
                         _resetFilters();
                       },
-                      child: const Text('Reset Semua Filter'),
+                      child: Text(l10n.resetAllFilters),
                     ),
                   ),
                 ],
@@ -220,14 +230,17 @@ class _RecipesScreenState extends State<RecipesScreen> {
   }
 
   void _openRecipePreview(Recipe recipe, List<String> ownedNames) {
+    final l10n = AppLocalizations.of(context);
     final summary = IngredientMatcher.evaluate(
       requiredIngredients: recipe.ingredients.map((i) => i.name).toList(),
       ownedIngredients: ownedNames,
     );
     final hasPantry = ownedNames.isNotEmpty;
+    final cookTimeText = l10n.formatCookTimeMinutes(recipe.cookTime);
+    final servingsText = l10n.formatServings(recipe.servings);
     final metaLine = hasPantry
-        ? '${recipe.cookTimeLabel} • ${recipe.servingsLabel} • Cocok ${summary.matchPercent}%'
-        : '${recipe.cookTimeLabel} • ${recipe.servingsLabel}';
+        ? '$cookTimeText • $servingsText • ${l10n.matchBadge(summary.matchPercent)}'
+        : '$cookTimeText • $servingsText';
 
     showModalBottomSheet<void>(
       context: context,
@@ -239,6 +252,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
         ),
       ),
       builder: (sheetContext) {
+        final sheetL10n = AppLocalizations.of(sheetContext);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -300,7 +314,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  recipe.description ?? 'Resep masakan rumahan praktis.',
+                  recipe.description ?? sheetL10n.defaultRecipeDescription,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13.5,
@@ -318,9 +332,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Bahan Utama (Preview)',
-                        style: TextStyle(
+                      Text(
+                        sheetL10n.previewMainIngredientsTitle,
+                        style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
@@ -374,7 +388,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(sheetContext).pop(),
-                        child: const Text('Tutup'),
+                        child: Text(sheetL10n.close),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -387,7 +401,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                             RecipeDetailData.fromRecipe(recipe),
                           );
                         },
-                        child: const Text('Lihat Detail'),
+                        child: Text(sheetL10n.viewDetailsButton),
                       ),
                     ),
                   ],
@@ -402,6 +416,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final pendingTag = recipeProvider?.consumePendingTagFilter();
@@ -417,7 +433,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
 
     final ownedNames = pantryProvider?.rawOwnedNames ?? const <String>[];
     final allRecipes = recipeProvider?.recipes ?? const <Recipe>[];
-    final filtered = _filteredRecipes(allRecipes, ownedNames, recipeProvider);
+    final filtered =
+        _filteredRecipes(allRecipes, ownedNames, recipeProvider, l10n);
     final sections = _sectionTitles(allRecipes);
 
     return Scaffold(
@@ -509,7 +526,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           const SizedBox(height: 14),
                           ElevatedButton(
                             onPressed: () => recipeProvider.load(),
-                            child: const Text('Coba Lagi'),
+                            child: Text(l10n.retry),
                           ),
                         ],
                       ),
@@ -524,7 +541,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Menampilkan ${filtered.length} resep',
+                            l10n.showingRecipeCount(filtered.length),
                             style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 16,
@@ -537,7 +554,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                           style: TextButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                           ),
-                          child: const Text('Reset'),
+                          child: Text(l10n.reset),
                         ),
                       ],
                     ),
@@ -561,9 +578,9 @@ class _RecipesScreenState extends State<RecipesScreen> {
                               color: AppColors.primary,
                             ),
                             const SizedBox(height: 10),
-                            const Text(
-                              'Resep tidak ditemukan',
-                              style: TextStyle(
+                            Text(
+                              l10n.recipesNotFoundTitle,
+                              style: const TextStyle(
                                 color: AppColors.primary,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -574,8 +591,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
                               _selectedShortcut ==
                                           ExploreShortcutType.readyFromPantry &&
                                       ownedNames.isEmpty
-                                  ? 'Tambahkan bahan di tab Bahan terlebih dahulu untuk melihat resep yang siap dimasak.'
-                                  : 'Coba ubah kata kunci atau reset filter kategori.',
+                                  ? l10n.recipesNotFoundNeedPantryHint
+                                  : l10n.recipesNotFoundFilterHint,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 color: AppColors.textSecondary,
@@ -585,7 +602,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                             const SizedBox(height: 14),
                             ElevatedButton(
                               onPressed: _resetFilters,
-                              child: const Text('Reset Filter'),
+                              child: Text(l10n.resetFilterButton),
                             ),
                           ],
                         ),
@@ -626,7 +643,7 @@ class _RecipesScreenState extends State<RecipesScreen> {
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
                       child: Text(
-                        sectionTitle,
+                        l10n.recipeCategoryLabel(sectionTitle),
                         style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 18,
@@ -702,6 +719,8 @@ class _ExploreSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(28),
       borderSide: const BorderSide(color: AppColors.textPrimary, width: 1.4),
@@ -713,7 +732,7 @@ class _ExploreSearchBar extends StatelessWidget {
       textInputAction: TextInputAction.search,
       style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
-        hintText: 'Cari resep, mis. Nasi Goreng, Tempe...',
+        hintText: l10n.exploreSearchHint,
         hintStyle: const TextStyle(
           color: AppColors.textSecondary,
           fontSize: 14,
@@ -731,7 +750,7 @@ class _ExploreSearchBar extends StatelessWidget {
         ),
         suffixIcon: hasQuery
             ? IconButton(
-                tooltip: 'Hapus pencarian',
+                tooltip: l10n.clearSearchTooltip,
                 onPressed: onClear,
                 icon: const Icon(
                   Icons.close_rounded,
@@ -765,6 +784,8 @@ class _TagFilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return Row(
       children: [
         Expanded(
@@ -790,7 +811,7 @@ class _TagFilterRow extends StatelessWidget {
                       ),
                       child: Center(
                         child: Text(
-                          tag,
+                          l10n.exploreTagLabel(tag),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -807,7 +828,7 @@ class _TagFilterRow extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Tooltip(
-          message: 'Urutkan resep',
+          message: l10n.sortRecipesTooltip,
           child: InkWell(
             onTap: onSortTap,
             borderRadius: BorderRadius.circular(8),
@@ -942,7 +963,7 @@ class _ShortcutCircleItem extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             Text(
-              shortcut.label,
+              AppLocalizations.of(context).exploreShortcutLabel(shortcut.type),
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
 import '../core/explore_catalog.dart';
+import '../l10n/app_localizations.dart';
 import '../models/recipe.dart';
 
 /// Kartu resep grid 2 kolom untuk Explore Page sesuai desain `Explore Page.png`
@@ -23,12 +24,14 @@ class ExploreRecipeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final fallbackColor =
         ExploreCatalog.fallbackColorForCategory(recipe.category);
     final fallbackIcon = ExploreCatalog.iconForCategory(recipe.category);
+    final servingsText = l10n.formatServings(recipe.servings);
     final subtitle = matchPercent != null
-        ? 'Cocok $matchPercent% • ${recipe.servingsLabel}'
-        : recipe.servingsLabel;
+        ? '${l10n.matchBadge(matchPercent!)} • $servingsText'
+        : servingsText;
 
     return Material(
       color: AppColors.blush,
@@ -99,7 +102,7 @@ class ExploreRecipeCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 3),
                     Text(
-                      recipe.cookTime == null ? '-' : '${recipe.cookTime} mnt',
+                      l10n.formatCookTimeShort(recipe.cookTime),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10.5,

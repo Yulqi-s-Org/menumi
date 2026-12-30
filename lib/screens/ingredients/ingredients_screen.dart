@@ -4,10 +4,12 @@ import '../../core/constants.dart';
 import '../../core/explore_catalog.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/pantry_item.dart';
 import '../../models/recipe.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/pantry_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/recipe_provider.dart';
 import '../../widgets/food_photo.dart';
 import '../../widgets/ingredient_form_sheet.dart';
@@ -41,7 +43,10 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
   List<PantryItem> _currentItems(PantryProvider? provider) =>
       provider?.items ?? _localItems;
 
-  List<PantryItem> _filterItems(List<PantryItem> items) {
+  List<PantryItem> _filterItems(
+    List<PantryItem> items,
+    AppLocalizations l10n,
+  ) {
     final normalized = _query.trim().toLowerCase();
     return items.where((item) {
       if (_selectedCategory != 'Semua' && item.category != _selectedCategory) {
@@ -49,8 +54,14 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       }
       if (normalized.isNotEmpty) {
         final inName = item.name.toLowerCase().contains(normalized);
-        final inUnit = (item.unit ?? '').toLowerCase().contains(normalized);
-        final inCat = item.category.toLowerCase().contains(normalized);
+        final rawUnit = item.unit ?? '';
+        final inUnit = rawUnit.toLowerCase().contains(normalized) ||
+            l10n.unitLabel(rawUnit).toLowerCase().contains(normalized);
+        final inCat = item.category.toLowerCase().contains(normalized) ||
+            l10n
+                .ingredientCategoryLabel(item.category)
+                .toLowerCase()
+                .contains(normalized);
         if (!inName && !inUnit && !inCat) return false;
       }
       return true;
@@ -119,9 +130,10 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
       }
     } catch (_) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menyimpan bahan. Coba lagi.'),
+        SnackBar(
+          content: Text(l10n.saveIngredientError),
           backgroundColor: AppColors.error,
         ),
       );
@@ -129,14 +141,22 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
     }
 
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final qtyText = l10n.formatQuantityNumberUnit(result.quantity, result.unit);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             editingItem == null
-                ? '${_displayName(result.name)} (${result.quantityLabel}) ditambahkan.'
-                : '${_displayName(result.name)} (${result.quantityLabel}) diperbarui.',
+                ? l10n.ingredientAddedMessage(
+                    _displayName(result.name),
+                    qtyText,
+                  )
+                : l10n.ingredientUpdatedMessage(
+                    _displayName(result.name),
+                    qtyText,
+                  ),
           ),
         ),
       );
@@ -153,9 +173,10 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
         removedIndex = removed.index;
       } catch (_) {
         if (!mounted) return;
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Gagal menghapus bahan. Coba lagi.'),
+          SnackBar(
+            content: Text(l10n.deleteIngredientError),
             backgroundColor: AppColors.error,
           ),
         );
@@ -170,14 +191,14 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
     }
 
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content:
-              Text('${_displayName(item.name)} dihapus dari daftar bahan.'),
+          content: Text(l10n.ingredientDeletedMessage(_displayName(item.name))),
           action: SnackBarAction(
-            label: 'Urungkan',
+            label: l10n.undo,
             textColor: AppColors.blush,
             onPressed: () {
               if (!mounted) return;
@@ -212,10 +233,12 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final items = _currentItems(pantryProvider);
-    final filtered = _filterItems(items);
+    final filtered = _filterItems(items, l10n);
     final hasMore = filtered.length > _collapsedLimit;
     final visibleItems = (!_isExpanded && hasMore)
         ? filtered.take(_collapsedLimit).toList()
@@ -251,9 +274,9 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                   ),
                 ],
               ),
-              child: const Text(
-                'Tambah bahan di sini →',
-                style: TextStyle(
+              child: Text(
+                l10n.addIngredientFabHint,
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
@@ -274,7 +297,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
               ],
             ),
             child: FloatingActionButton(
-              tooltip: 'Tambah bahan',
+              tooltip: l10n.addIngredientTooltip,
               elevation: 0,
               onPressed: () => _openIngredientForm(),
               child: const Icon(Icons.add_rounded, size: 32),
@@ -300,9 +323,9 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Bahan Saya',
-                      style: TextStyle(
+                    Text(
+                      l10n.myIngredientsTitle,
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
@@ -310,7 +333,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Total ${items.length} bahan tersedia',
+                      l10n.totalIngredientsAvailable(items.length),
                       style: TextStyle(
                         color: AppColors.blush.withValues(alpha: 0.95),
                         fontSize: 13.5,
@@ -368,7 +391,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                           const SizedBox(height: 12),
                           ElevatedButton(
                             onPressed: () => pantryProvider.load(),
-                            child: const Text('Coba Lagi'),
+                            child: Text(l10n.retry),
                           ),
                         ],
                       ),
@@ -400,19 +423,19 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          const Text(
-                            'Dapurmu masih kosong',
-                            style: TextStyle(
+                          Text(
+                            l10n.emptyPantryTitle,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Tambahkan bahan yang kamu punya sekarang supaya Menumi bisa merekomendasikan resep yang paling cocok untukmu.',
+                          Text(
+                            l10n.emptyPantryBody,
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                               color: AppColors.textPrimary,
                               fontSize: 13,
                               height: 1.4,
@@ -422,15 +445,15 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                           ElevatedButton.icon(
                             onPressed: () => _openIngredientForm(),
                             icon: const Icon(Icons.add_rounded),
-                            label: const Text('Tambah Bahan Pertama'),
+                            label: Text(l10n.addFirstIngredientButton),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 22),
-                    const Text(
-                      'Yang Anda Bisa Buat',
-                      style: TextStyle(
+                    Text(
+                      l10n.whatYouCanMakeTitle,
+                      style: const TextStyle(
                         color: AppColors.primary,
                         fontSize: 18.5,
                         fontWeight: FontWeight.w800,
@@ -443,9 +466,9 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                         color: AppColors.blush.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(18),
                       ),
-                      child: const Text(
-                        'Rekomendasi resep berdasarkan stok bahan di kulkasmu akan muncul di sini setelah kamu menambahkan minimal 1 bahan.',
-                        style: TextStyle(
+                      child: Text(
+                        l10n.whatYouCanMakeEmptyHint,
+                        style: const TextStyle(
                           color: AppColors.textPrimary,
                           fontSize: 12.5,
                           height: 1.4,
@@ -496,7 +519,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                                 ),
                                 child: Center(
                                   child: Text(
-                                    category,
+                                    l10n.ingredientCategoryLabel(category),
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12.5,
@@ -528,19 +551,19 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                               color: AppColors.primary,
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Bahan tidak ditemukan',
-                              style: TextStyle(
+                            Text(
+                              l10n.ingredientsNotFoundTitle,
+                              style: const TextStyle(
                                 color: AppColors.primary,
                                 fontSize: 15.5,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 4),
-                            const Text(
-                              'Coba ubah pencarian/kategori atau tambahkan bahan baru.',
+                            Text(
+                              l10n.ingredientsNotFoundSubtitle,
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                 color: AppColors.textSecondary,
                                 fontSize: 12.5,
                               ),
@@ -554,7 +577,7 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                                   _selectedCategory = 'Semua';
                                 });
                               },
-                              child: const Text('Reset Filter'),
+                              child: Text(l10n.resetFilterButton),
                             ),
                           ],
                         ),
@@ -589,23 +612,28 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
-                            'Yang Anda Bisa Buat',
-                            style: TextStyle(
+                            l10n.whatYouCanMakeTitle,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 18.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
-                        Text(
-                          'Dari bahan di kulkas',
-                          style: TextStyle(
-                            color:
-                                AppColors.textSecondary.withValues(alpha: 0.9),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            l10n.fromPantrySubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.textSecondary
+                                  .withValues(alpha: 0.9),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ],
@@ -618,9 +646,9 @@ class _IngredientsScreenState extends State<IngredientsScreen> {
                           color: AppColors.blush.withValues(alpha: 0.65),
                           borderRadius: BorderRadius.circular(18),
                         ),
-                        child: const Text(
-                          'Memuat rekomendasi resep dari database...',
-                          style: TextStyle(
+                        child: Text(
+                          l10n.loadingRecipeRecommendations,
+                          style: const TextStyle(
                             color: AppColors.textPrimary,
                             fontSize: 12.5,
                           ),
@@ -674,6 +702,8 @@ class _IngredientsSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(28),
       borderSide: const BorderSide(color: AppColors.textPrimary, width: 1.2),
@@ -685,7 +715,7 @@ class _IngredientsSearchBar extends StatelessWidget {
       textInputAction: TextInputAction.search,
       style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
       decoration: InputDecoration(
-        hintText: 'Cari bahan di kulkas...',
+        hintText: l10n.searchPantryHint,
         hintStyle: const TextStyle(
           color: AppColors.textSecondary,
           fontSize: 14,
@@ -703,7 +733,7 @@ class _IngredientsSearchBar extends StatelessWidget {
         ),
         suffixIcon: hasQuery
             ? IconButton(
-                tooltip: 'Hapus pencarian',
+                tooltip: l10n.clearSearchTooltip,
                 onPressed: onClear,
                 icon: const Icon(Icons.close_rounded, color: AppColors.primary),
               )
@@ -732,6 +762,9 @@ class _IngredientItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
+    final qtyText = l10n.formatQuantityNumberUnit(item.quantity, item.unit);
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 12, 8, 12),
       decoration: BoxDecoration(
@@ -756,9 +789,9 @@ class _IngredientItemCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  item.quantityLabel.isEmpty
-                      ? item.category
-                      : item.quantityLabel,
+                  qtyText.isEmpty
+                      ? l10n.ingredientCategoryLabel(item.category)
+                      : qtyText,
                   style: const TextStyle(
                     color: AppColors.textPrimary,
                     fontSize: 13,
@@ -769,7 +802,7 @@ class _IngredientItemCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Edit $displayName',
+            tooltip: l10n.editItemTooltip(displayName),
             onPressed: onEdit,
             icon: const Icon(
               Icons.edit_outlined,
@@ -779,7 +812,7 @@ class _IngredientItemCard extends StatelessWidget {
             visualDensity: VisualDensity.compact,
           ),
           IconButton(
-            tooltip: 'Hapus $displayName',
+            tooltip: l10n.deleteItemTooltip(displayName),
             onPressed: onDelete,
             icon: const Icon(
               Icons.delete_outline_rounded,
@@ -807,9 +840,11 @@ class _ExpandIngredientsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final label = isExpanded
-        ? 'Tampilkan lebih sedikit'
-        : 'Selengkapnya ($remainingCount bahan lainnya)';
+        ? l10n.showLessIngredients
+        : l10n.showMoreIngredients(remainingCount);
 
     return Material(
       color: AppColors.blush.withValues(alpha: 0.72),
@@ -829,12 +864,16 @@ class _ExpandIngredientsButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: AppColors.primary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
@@ -864,11 +903,13 @@ class _CookableRecipeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final ingredientsText =
         match.recipe.ingredients.take(3).map((i) => i.name).join(', ');
     final matchHint = match.missing.isEmpty
-        ? 'Cocok 100%'
-        : 'Cocok ${match.matchPercent}% • kurang ${match.missing.length}';
+        ? l10n.match100Percent
+        : l10n.matchPercentWithMissing(match.matchPercent, match.missing.length);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -935,11 +976,12 @@ class _CookableRecipeCard extends StatelessWidget {
             child: InkWell(
               onTap: onOpenRecipe,
               borderRadius: BorderRadius.circular(99),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                 child: Text(
-                  'Lihat Resep',
-                  style: TextStyle(
+                  l10n.seeRecipeButton,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,

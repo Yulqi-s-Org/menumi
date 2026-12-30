@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/ingredient_matcher.dart';
+import '../l10n/app_localizations.dart';
 import '../models/recipe.dart';
 import '../models/recipe_detail_data.dart';
 import '../services/recipe_service.dart';
@@ -96,9 +97,10 @@ class RecipeProvider extends ChangeNotifier {
       }
       _hasLoaded = true;
     } on PostgrestException catch (e) {
-      _errorMessage = 'Gagal memuat resep: ${e.message}';
+      _errorMessage =
+          '${AppLocalizations.current.loadRecipesErrorPrefix}: ${e.message}';
     } catch (_) {
-      _errorMessage = 'Tidak dapat terhubung. Periksa koneksi internet kamu.';
+      _errorMessage = AppLocalizations.current.networkError;
     } finally {
       _isLoading = false;
       notifyListeners();

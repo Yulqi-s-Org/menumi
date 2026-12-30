@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants.dart';
 import '../../core/explore_catalog.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/meal_plan.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/meal_plan_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/recipe_provider.dart';
 import '../../widgets/add_meal_plan_sheet.dart';
 import '../../widgets/food_photo.dart';
@@ -23,22 +25,6 @@ class MealPlanScreen extends StatefulWidget {
 }
 
 class _MealPlanScreenState extends State<MealPlanScreen> {
-  static const _shortDays = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
-  static const _months = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
   late DateTime _weekStart;
   late DateTime _selectedDate;
   final List<MealPlan> _localEntries = [];
@@ -64,9 +50,6 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
         _selectedDate.month == now.month &&
         _selectedDate.day == now.day;
   }
-
-  String _monthYearLabel(DateTime date) =>
-      '${_months[date.month - 1]} ${date.year}';
 
   List<MealPlan> _currentEntries(MealPlanProvider? provider) =>
       provider?.entries ?? _localEntries;
@@ -137,9 +120,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
       }
     } catch (_) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menyimpan jadwal makan. Coba lagi.'),
+        SnackBar(
+          content: Text(l10n.saveMealPlanError),
           backgroundColor: AppColors.error,
         ),
       );
@@ -147,13 +131,18 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     }
 
     if (!mounted) return;
-    final title = created.recipe?.title ?? 'Menu';
+    final l10n = AppLocalizations.of(context);
+    final title = created.recipe?.title ?? l10n.recipeFallbackTitle;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '$title dijadwalkan untuk ${created.mealType.label} (${created.effectiveTime}).',
+            l10n.mealPlanScheduledMessage(
+              title,
+              l10n.mealTypeLabel(created.mealType),
+              created.effectiveTime,
+            ),
           ),
         ),
       );
@@ -170,9 +159,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
         removedIndex = removed.index;
       } catch (_) {
         if (!mounted) return;
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Gagal menghapus jadwal. Coba lagi.'),
+          SnackBar(
+            content: Text(l10n.deleteMealPlanError),
             backgroundColor: AppColors.error,
           ),
         );
@@ -187,14 +177,20 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     }
 
     if (!mounted) return;
-    final title = entry.recipe?.title ?? 'Menu';
+    final l10n = AppLocalizations.of(context);
+    final title = entry.recipe?.title ?? l10n.recipeFallbackTitle;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('$title dihapus dari ${entry.mealType.label}.'),
+          content: Text(
+            l10n.mealPlanRemovedMessage(
+              title,
+              l10n.mealTypeLabel(entry.mealType),
+            ),
+          ),
           action: SnackBarAction(
-            label: 'Urungkan',
+            label: l10n.undo,
             textColor: AppColors.blush,
             onPressed: () {
               if (!mounted) return;
@@ -214,6 +210,8 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
     final entries = _currentEntries(mealPlanProvider);
     final weekDates = _weekDates;
@@ -232,10 +230,12 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Rencana Makan',
-                      style: TextStyle(
+                      l10n.mealPlanTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         color: AppColors.primary,
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
@@ -243,7 +243,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Minggu sebelumnya',
+                    tooltip: l10n.previousWeekTooltip,
                     onPressed: () => _shiftWeek(-1),
                     icon: const Icon(
                       Icons.chevron_left_rounded,
@@ -256,7 +256,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                         const BoxConstraints(minWidth: 28, minHeight: 28),
                   ),
                   Text(
-                    _monthYearLabel(_selectedDate),
+                    l10n.formatMonthYear(_selectedDate),
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 13.5,
@@ -264,7 +264,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Minggu berikutnya',
+                    tooltip: l10n.nextWeekTooltip,
                     onPressed: () => _shiftWeek(1),
                     icon: const Icon(
                       Icons.chevron_right_rounded,
@@ -288,20 +288,20 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                       visualDensity: VisualDensity.compact,
                     ),
                     icon: const Icon(Icons.today_rounded, size: 16),
-                    label: const Text('Kembali ke Hari Ini'),
+                    label: Text(l10n.backToTodayButton),
                   ),
                 ),
               ],
               const SizedBox(height: 16),
 
-              // Pemilih Minggu (Sen - Min)
+              // Pemilih Minggu
               Row(
                 children: [
                   for (var i = 0; i < weekDates.length; i++) ...[
                     if (i > 0) const SizedBox(width: 6),
                     Expanded(
                       child: _WeekDayPill(
-                        dayShort: _shortDays[weekDates[i].weekday - 1],
+                        dayShort: l10n.shortWeekdays[weekDates[i].weekday - 1],
                         dayNumber: weekDates[i].day,
                         isSelected:
                             MealPlan.formatDbDate(weekDates[i]) ==
@@ -348,7 +348,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                       const SizedBox(height: 12),
                       ElevatedButton(
                         onPressed: () => mealPlanProvider.load(),
-                        child: const Text('Coba Lagi'),
+                        child: Text(l10n.retry),
                       ),
                     ],
                   ),
@@ -466,6 +466,9 @@ class _MealSlotSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
+    final slotLabel = l10n.mealTypeLabel(slot);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -473,7 +476,7 @@ class _MealSlotSection extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                slot.label,
+                slotLabel,
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 19,
@@ -488,14 +491,14 @@ class _MealSlotSection extends StatelessWidget {
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: const Icon(Icons.add_rounded, size: 17),
-                label: const Text('Tambah'),
+                label: Text(l10n.addButton),
               ),
           ],
         ),
         const SizedBox(height: 10),
         if (entries.isEmpty)
           _DashedEmptySlotCard(
-            buttonLabel: '+ Tambah Menu ${slot.label}',
+            buttonLabel: l10n.addMenuForSlot(slotLabel),
             onTap: onAddTap,
           )
         else ...[
@@ -526,10 +529,11 @@ class _ScheduledMealCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final recipe = entry.recipe;
-    final title = recipe?.title ?? 'Resep';
-    final cookTimeLabel =
-        recipe?.cookTime == null ? '-' : '${recipe!.cookTime} mnt';
+    final title = recipe?.title ?? l10n.recipeFallbackTitle;
+    final cookTimeLabel = l10n.formatCookTimeShort(recipe?.cookTime);
 
     return Material(
       color: AppColors.blush,
@@ -599,7 +603,7 @@ class _ScheduledMealCard extends StatelessWidget {
               ),
               const SizedBox(width: 2),
               IconButton(
-                tooltip: 'Hapus $title',
+                tooltip: l10n.deleteItemTooltip(title),
                 onPressed: onDelete,
                 icon: const Icon(
                   Icons.delete_outline_rounded,
@@ -651,12 +655,16 @@ class _DashedEmptySlotCard extends StatelessWidget {
                   horizontal: 20,
                   vertical: 10,
                 ),
-                child: Text(
-                  buttonLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    buttonLabel,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),

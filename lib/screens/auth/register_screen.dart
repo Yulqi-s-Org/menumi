@@ -4,7 +4,10 @@ import 'package:provider/provider.dart';
 
 import '../../app_router.dart';
 import '../../core/constants.dart';
+import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../widgets/loading_button.dart';
 import '../../widgets/menumi_logo.dart';
 import 'auth_validators.dart';
@@ -45,6 +48,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
 
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
 
     switch (result) {
@@ -53,17 +57,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
         break;
       case RegisterResult.needsVerification:
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Akun dibuat. Cek email kamu untuk verifikasi, lalu login.',
-            ),
-          ),
+          SnackBar(content: Text(l10n.registerNeedsVerification)),
         );
         context.go(AppRoutes.login);
       case RegisterResult.failed:
         messenger.showSnackBar(
           SnackBar(
-            content: Text(auth.errorMessage ?? 'Pendaftaran gagal.'),
+            content: Text(auth.errorMessage ?? l10n.registerFailed),
             backgroundColor: AppColors.error,
           ),
         );
@@ -72,6 +72,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final isLoading = context.watch<AuthProvider>().isLoading;
     final textTheme = Theme.of(context).textTheme;
 
@@ -93,7 +95,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Row(
                     children: [
                       IconButton(
-                        tooltip: 'Kembali ke login',
+                        tooltip: l10n.backToLoginTooltip,
                         icon: const Icon(
                           Icons.arrow_back_rounded,
                           color: Colors.white,
@@ -102,10 +104,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ? null
                             : () => context.go(AppRoutes.login),
                       ),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Buat Akun',
-                          style: TextStyle(
+                          l10n.registerTitle,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
@@ -120,7 +122,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   Padding(
                     padding: const EdgeInsets.only(left: AppSizes.paddingM),
                     child: Text(
-                      'Daftar untuk menyimpan bahan dan jadwal makanmu.',
+                      l10n.registerSubtitle,
                       textAlign: TextAlign.center,
                       style: textTheme.bodyMedium?.copyWith(
                         color: AppColors.blush,
@@ -172,9 +174,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 textCapitalization: TextCapitalization.words,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [AutofillHints.name],
-                                decoration: const InputDecoration(
-                                  labelText: 'Nama',
-                                  prefixIcon: Icon(Icons.person_outline),
+                                decoration: InputDecoration(
+                                  labelText: l10n.nameLabel,
+                                  prefixIcon: const Icon(Icons.person_outline),
                                 ),
                                 validator: AuthValidators.name,
                               ),
@@ -184,9 +186,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [AutofillHints.email],
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  prefixIcon: Icon(Icons.email_outlined),
+                                decoration: InputDecoration(
+                                  labelText: l10n.emailLabel,
+                                  prefixIcon: const Icon(Icons.email_outlined),
                                 ),
                                 validator: AuthValidators.email,
                               ),
@@ -199,14 +201,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   AutofillHints.newPassword,
                                 ],
                                 decoration: InputDecoration(
-                                  labelText: 'Password',
-                                  helperText:
-                                      'Minimal ${AppConstants.minPasswordLength} karakter',
+                                  labelText: l10n.passwordLabel,
+                                  helperText: l10n.passwordHelperMinLength(
+                                    AppConstants.minPasswordLength,
+                                  ),
                                   prefixIcon: const Icon(Icons.lock_outline),
                                   suffixIcon: IconButton(
                                     tooltip: _obscurePassword
-                                        ? 'Tampilkan password'
-                                        : 'Sembunyikan password',
+                                        ? l10n.showPasswordTooltip
+                                        : l10n.hidePasswordTooltip,
                                     icon: Icon(
                                       _obscurePassword
                                           ? Icons.visibility_outlined
@@ -226,16 +229,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 obscureText: _obscurePassword,
                                 textInputAction: TextInputAction.done,
                                 onFieldSubmitted: (_) => _submit(),
-                                decoration: const InputDecoration(
-                                  labelText: 'Ulangi Password',
-                                  prefixIcon: Icon(Icons.lock_outline),
+                                decoration: InputDecoration(
+                                  labelText: l10n.confirmPasswordLabel,
+                                  prefixIcon: const Icon(Icons.lock_outline),
                                 ),
                                 validator: (value) {
                                   if (value == null || value.isEmpty) {
-                                    return 'Ulangi password kamu';
+                                    return l10n.confirmPasswordRequired;
                                   }
                                   if (value != _passwordController.text) {
-                                    return 'Password tidak sama';
+                                    return l10n.passwordMismatch;
                                   }
                                   return null;
                                 },
@@ -245,16 +248,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         const SizedBox(height: AppSizes.paddingL),
                         LoadingButton(
-                          label: 'Daftar',
+                          label: l10n.registerButton,
                           isLoading: isLoading,
                           onPressed: _submit,
                         ),
                         const SizedBox(height: AppSizes.paddingM),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              'Sudah punya akun?',
+                              l10n.alreadyHaveAccountPrompt,
                               style: textTheme.bodyMedium?.copyWith(
                                 color: AppColors.textSecondary,
                               ),
@@ -263,7 +267,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               onPressed: isLoading
                                   ? null
                                   : () => context.go(AppRoutes.login),
-                              child: const Text('Masuk'),
+                              child: Text(l10n.loginLink),
                             ),
                           ],
                         ),

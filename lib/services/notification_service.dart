@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../l10n/app_localizations.dart';
 import '../models/meal_plan.dart';
 
 /// Layanan pengingat lokal untuk jadwal makan harian.
@@ -15,9 +16,6 @@ class NotificationService {
   bool _initialized = false;
 
   static const _channelId = 'menumi_meal_reminders';
-  static const _channelName = 'Pengingat Jadwal Makan';
-  static const _channelDescription =
-      'Pengingat lokal 30 menit sebelum waktu makan yang dijadwalkan.';
 
   Future<void> init() async {
     if (_initialized || kIsWeb) return;
@@ -76,21 +74,22 @@ class NotificationService {
     }
 
     try {
+      final l10n = AppLocalizations.current;
       final scheduled = tz.TZDateTime.from(notifyAt, tz.local);
-      final title = 'Waktunya Menyiapkan ${plan.mealType.label}!';
-      final menuTitle = plan.recipe?.title ?? 'Menu pilihanmu';
-      final body = 'Menu terjadwal (${plan.effectiveTime}): $menuTitle';
+      final title = l10n.notificationMealTitle(l10n.mealTypeLabel(plan.mealType));
+      final menuTitle = plan.recipe?.title ?? l10n.notificationDefaultMenuTitle;
+      final body = l10n.notificationMealBody(plan.effectiveTime, menuTitle);
 
       await _plugin.zonedSchedule(
         _idFor(plan.id),
         title,
         body,
         scheduled,
-        const NotificationDetails(
+        NotificationDetails(
           android: AndroidNotificationDetails(
             _channelId,
-            _channelName,
-            channelDescription: _channelDescription,
+            l10n.notificationChannelName,
+            channelDescription: l10n.notificationChannelDescription,
             importance: Importance.defaultImportance,
             priority: Priority.defaultPriority,
           ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
 import '../services/auth_service.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -28,7 +29,9 @@ class AuthProvider extends ChangeNotifier {
     final name = user?.userMetadata?['name'] as String?;
     if (name != null && name.trim().isNotEmpty) return name.trim();
     final email = user?.email ?? '';
-    return email.contains('@') ? email.split('@').first : 'Pengguna';
+    return email.contains('@')
+        ? email.split('@').first
+        : AppLocalizations.current.defaultUserName;
   }
 
   String get email => user?.email ?? '-';
@@ -101,10 +104,10 @@ class AuthProvider extends ChangeNotifier {
       _errorMessage = _translateAuthError(e);
       return false;
     } on PostgrestException catch (e) {
-      _errorMessage = 'Terjadi kesalahan server: ${e.message}';
+      _errorMessage = AppLocalizations.current.serverError(e.message);
       return false;
     } catch (_) {
-      _errorMessage = 'Tidak dapat terhubung. Periksa koneksi internet kamu.';
+      _errorMessage = AppLocalizations.current.networkError;
       return false;
     } finally {
       _isLoading = false;
@@ -113,25 +116,26 @@ class AuthProvider extends ChangeNotifier {
   }
 
   String _translateAuthError(AuthException e) {
+    final l10n = AppLocalizations.current;
     final message = e.message.toLowerCase();
     if (message.contains('invalid login credentials')) {
-      return 'Email atau password salah.';
+      return l10n.authInvalidCredentials;
     }
     if (message.contains('email not confirmed')) {
-      return 'Email belum diverifikasi. Cek kotak masuk email kamu.';
+      return l10n.authEmailNotConfirmed;
     }
     if (message.contains('already registered') ||
         message.contains('already been registered')) {
-      return 'Email ini sudah terdaftar. Silakan login.';
+      return l10n.authEmailAlreadyRegistered;
     }
     if (message.contains('password should be at least')) {
-      return 'Password terlalu pendek.';
+      return l10n.authPasswordTooShort;
     }
     if (message.contains('rate limit') || e.statusCode == '429') {
-      return 'Terlalu banyak percobaan. Coba lagi beberapa saat.';
+      return l10n.authRateLimited;
     }
     if (message.contains('invalid') && message.contains('email')) {
-      return 'Format email tidak valid.';
+      return l10n.validatorEmailInvalid;
     }
     return e.message;
   }

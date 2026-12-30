@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../core/ingredient_matcher.dart';
+import '../l10n/app_localizations.dart';
 import '../models/pantry_item.dart';
 import '../services/pantry_service.dart';
 
@@ -52,9 +53,10 @@ class PantryProvider extends ChangeNotifier {
       _items = await service.fetchItems();
       _hasLoaded = true;
     } on PostgrestException catch (e) {
-      _errorMessage = 'Gagal memuat bahan: ${e.message}';
+      _errorMessage =
+          '${AppLocalizations.current.loadPantryErrorPrefix}: ${e.message}';
     } catch (_) {
-      _errorMessage = 'Tidak dapat terhubung. Periksa koneksi internet kamu.';
+      _errorMessage = AppLocalizations.current.networkError;
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -72,7 +74,7 @@ class PantryProvider extends ChangeNotifier {
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) {
-      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+      throw StateError(AppLocalizations.current.sessionExpiredError);
     }
 
     final created = await service.addItem(
@@ -102,7 +104,7 @@ class PantryProvider extends ChangeNotifier {
 
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) {
-      throw StateError('Sesi pengguna tidak ditemukan. Silakan login ulang.');
+      throw StateError(AppLocalizations.current.sessionExpiredError);
     }
 
     final updated = await service.updateItem(

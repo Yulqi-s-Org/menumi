@@ -6,9 +6,11 @@ import '../../app_router.dart';
 import '../../core/constants.dart';
 import '../../core/ingredient_matcher.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../models/meal_plan.dart';
 import '../../models/recipe_detail_data.dart';
 import '../../providers/meal_plan_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/pantry_provider.dart';
 import '../../providers/recipe_provider.dart';
 import '../../widgets/add_meal_plan_sheet.dart';
@@ -83,9 +85,10 @@ class RecipeDetailScreen extends StatelessWidget {
       await mealPlanProvider?.addEntry(created);
     } catch (_) {
       if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menyimpan jadwal makan. Coba lagi.'),
+        SnackBar(
+          content: Text(l10n.saveMealPlanError),
           backgroundColor: AppColors.error,
         ),
       );
@@ -93,17 +96,22 @@ class RecipeDetailScreen extends StatelessWidget {
     }
 
     if (!context.mounted) return;
+    final l10n = AppLocalizations.of(context);
     final hasRouter = GoRouter.maybeOf(context) != null;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
-            '${recipe.title} dijadwalkan untuk ${created.mealType.label} (${created.effectiveTime}).',
+            l10n.mealPlanScheduledMessage(
+              recipe.title,
+              l10n.mealTypeLabel(created.mealType),
+              created.effectiveTime,
+            ),
           ),
           action: hasRouter
               ? SnackBarAction(
-                  label: 'Lihat Jadwal',
+                  label: l10n.viewScheduleAction,
                   textColor: AppColors.blush,
                   onPressed: () {
                     if (context.mounted) context.go(AppRoutes.mealPlan);
@@ -116,6 +124,8 @@ class RecipeDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final pantryProvider = maybeWatch<PantryProvider>(context);
 
@@ -123,13 +133,13 @@ class RecipeDetailScreen extends StatelessWidget {
     if (recipe == null) {
       return Scaffold(
         backgroundColor: AppColors.background,
-        appBar: AppBar(title: const Text('Detail Resep')),
-        body: const Center(
+        appBar: AppBar(title: Text(l10n.recipeDetailTitle)),
+        body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Text(
-              'Resep tidak ditemukan.',
-              style: TextStyle(
+              l10n.recipeNotFound,
+              style: const TextStyle(
                 color: AppColors.primary,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
@@ -167,7 +177,7 @@ class RecipeDetailScreen extends StatelessWidget {
           child: ElevatedButton.icon(
             onPressed: () => _openScheduleSheet(context, recipe),
             icon: const Icon(Icons.calendar_today_rounded, size: 18),
-            label: const Text('Tambah ke Jadwal Makan'),
+            label: Text(l10n.addToMealPlanButton),
           ),
         ),
       ),
@@ -183,7 +193,7 @@ class RecipeDetailScreen extends StatelessWidget {
               child: CircleAvatar(
                 backgroundColor: AppColors.primary.withValues(alpha: 0.72),
                 child: IconButton(
-                  tooltip: 'Kembali',
+                  tooltip: l10n.backTooltip,
                   icon: const Icon(
                     Icons.arrow_back_rounded,
                     color: Colors.white,
@@ -199,7 +209,9 @@ class RecipeDetailScreen extends StatelessWidget {
                 child: CircleAvatar(
                   backgroundColor: AppColors.primary.withValues(alpha: 0.72),
                   child: IconButton(
-                    tooltip: isFav ? 'Hapus dari favorit' : 'Simpan favorit',
+                    tooltip: isFav
+                        ? l10n.removeFavoriteTooltip
+                        : l10n.saveFavoriteTooltip,
                     icon: Icon(
                       isFav
                           ? Icons.favorite_rounded
@@ -263,7 +275,7 @@ class RecipeDetailScreen extends StatelessWidget {
                     if (recipe.category != null &&
                         recipe.category!.trim().isNotEmpty) ...[
                       Text(
-                        recipe.category!,
+                        l10n.recipeCategoryLabel(recipe.category),
                         style: const TextStyle(
                           color: AppColors.accent,
                           fontSize: 12,
@@ -299,17 +311,17 @@ class RecipeDetailScreen extends StatelessWidget {
                       children: [
                         _MetaPill(
                           icon: Icons.schedule_rounded,
-                          label: '${recipe.cookTimeMinutes} mnt',
+                          label: l10n.formatCookTimeShort(recipe.cookTimeMinutes),
                         ),
                         _MetaPill(
                           icon: Icons.restaurant_rounded,
-                          label: '${recipe.servings} porsi',
+                          label: l10n.formatServings(recipe.servings),
                         ),
                         _MetaPill(
                           icon: Icons.check_circle_outline_rounded,
                           label: hasPantryItems
-                              ? 'Cocok ${match.matchPercent}%'
-                              : 'Input bahanmu',
+                              ? l10n.matchBadge(match.matchPercent)
+                              : l10n.inputYourIngredientsBadge,
                           highlighted: true,
                         ),
                       ],
@@ -329,10 +341,10 @@ class RecipeDetailScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
-                                  'Bahan-Bahan',
-                                  style: TextStyle(
+                                  l10n.ingredientsSectionTitle,
+                                  style: const TextStyle(
                                     color: AppColors.primary,
                                     fontSize: 17,
                                     fontWeight: FontWeight.w800,
@@ -341,8 +353,11 @@ class RecipeDetailScreen extends StatelessWidget {
                               ),
                               Text(
                                 match.missingIngredients.isEmpty
-                                    ? 'Semua siap!'
-                                    : '${match.availableCount}/${match.totalRequired} siap',
+                                    ? l10n.allReadyLabel
+                                    : l10n.ratioReadyLabel(
+                                        match.availableCount,
+                                        match.totalRequired,
+                                      ),
                                 style: const TextStyle(
                                   color: AppColors.primary,
                                   fontSize: 12.5,
@@ -369,9 +384,9 @@ class RecipeDetailScreen extends StatelessWidget {
                                 ),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Text(
-                                'Tambahkan bahan di tab Bahan agar Menumi bisa menandai bahan yang sudah kamu miliki.',
-                                style: TextStyle(
+                              child: Text(
+                                l10n.detailPantryEmptyBanner,
+                                style: const TextStyle(
                                   color: AppColors.textPrimary,
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
@@ -390,7 +405,10 @@ class RecipeDetailScreen extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
-                                'Kurang ${match.missingIngredients.length}: ${match.missingIngredients.join(', ')}',
+                                l10n.missingIngredientsSummary(
+                                  match.missingIngredients.length,
+                                  match.missingIngredients.join(', '),
+                                ),
                                 style: const TextStyle(
                                   color: AppColors.textPrimary,
                                   fontSize: 12,
@@ -415,9 +433,9 @@ class RecipeDetailScreen extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                            'Langkah Memasak',
-                            style: TextStyle(
+                          Text(
+                            l10n.cookingStepsTitle,
+                            style: const TextStyle(
                               color: AppColors.primary,
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
@@ -571,10 +589,14 @@ class _IngredientStatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final available = isOwned || isBasic;
     final badgeText = isOwned
-        ? 'Tersedia'
-        : (isBasic ? 'Bahan dasar' : 'Kurang');
+        ? l10n.ingredientStatusAvailable
+        : (isBasic
+            ? l10n.ingredientStatusBasic
+            : l10n.ingredientStatusMissing);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),

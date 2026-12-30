@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
+import '../l10n/app_localizations.dart';
 
 /// Logo resmi Menumi yang dirender dari aset PNG (`assets/images/logo_menumi.png`).
 class MenumiLogo extends StatelessWidget {
@@ -39,7 +40,7 @@ class MenumiLogo extends StatelessWidget {
           width: size,
           height: size,
           fit: BoxFit.cover,
-          semanticLabel: 'Logo ${AppConstants.appName}',
+          semanticLabel: AppLocalizations.of(context).logoSemanticLabel,
         ),
       ),
     );

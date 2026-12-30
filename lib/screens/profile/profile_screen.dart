@@ -6,9 +6,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/locale_provider.dart';
 import '../../providers/meal_plan_provider.dart';
 import '../../providers/pantry_provider.dart';
+import '../../widgets/language_picker.dart';
 import '../../widgets/menumi_logo.dart';
 import '../auth/auth_validators.dart';
 
@@ -33,8 +36,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         url.isNotEmpty &&
         await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!opened) {
+      if (!context.mounted) return;
+      final l10n = AppLocalizations.of(context);
       messenger.showSnackBar(
-        const SnackBar(content: Text('Tidak dapat membuka halaman.')),
+        SnackBar(content: Text(l10n.cannotOpenPageError)),
       );
     }
   }
@@ -63,12 +68,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
 
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
     if (!persisted) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
           SnackBar(
-            content: Text(auth.errorMessage ?? 'Gagal memperbarui nama.'),
+            content: Text(auth.errorMessage ?? l10n.updateNameFailed),
             backgroundColor: AppColors.error,
           ),
         );
@@ -79,7 +85,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('Nama profil diperbarui menjadi $updatedName.')),
+        SnackBar(content: Text(l10n.displayNameUpdated(updatedName))),
       );
   }
 
@@ -102,14 +108,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final success = await auth.updateAvatar(bytes: bytes, extension: ext);
     if (!mounted) return;
 
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             success
-                ? 'Foto profil berhasil diperbarui.'
-                : (auth.errorMessage ?? 'Gagal mengunggah foto profil.'),
+                ? l10n.avatarUpdatedSuccess
+                : (auth.errorMessage ?? l10n.avatarUploadFailed),
           ),
           backgroundColor: success ? AppColors.primary : AppColors.error,
         ),
@@ -134,14 +141,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final success = await auth.updatePassword(newPassword);
     if (!mounted) return;
 
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             success
-                ? 'Password berhasil diperbarui.'
-                : (auth.errorMessage ?? 'Gagal mengubah password.'),
+                ? l10n.passwordUpdatedSuccess
+                : (auth.errorMessage ?? l10n.passwordUpdateFailed),
           ),
           backgroundColor: success ? AppColors.primary : AppColors.error,
         ),
@@ -151,67 +159,74 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _openAboutDialog() async {
     await showDialog<void>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        content: const Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            MenumiLogo(size: 72),
-            SizedBox(height: 14),
-            Text(
-              AppConstants.appName,
-              style: TextStyle(
-                color: AppColors.primary,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
+      builder: (dialogContext) {
+        final l10n = AppLocalizations.of(dialogContext);
+        return AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MenumiLogo(size: 72),
+              const SizedBox(height: 14),
+              const Text(
+                AppConstants.appName,
+                style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Versi 1.0.0',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 12.5,
+              const SizedBox(height: 4),
+              Text(
+                l10n.aboutAppVersion,
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12.5,
+                ),
               ),
-            ),
-            SizedBox(height: 12),
-            Text(
-              'Aplikasi perencana menu harian yang membantumu memasak dari bahan yang sudah tersedia di rumah.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 13.5,
-                height: 1.4,
+              const SizedBox(height: 12),
+              Text(
+                l10n.aboutAppDescription,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 13.5,
+                  height: 1.4,
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.close),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Tutup'),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Future<void> _logout(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Keluar?'),
-        content: const Text('Kamu perlu login lagi untuk memakai aplikasi.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Keluar'),
-          ),
-        ],
-      ),
+      builder: (dialogContext) {
+        final dialogL10n = AppLocalizations.of(dialogContext);
+        return AlertDialog(
+          title: Text(dialogL10n.logoutDialogTitle),
+          content: Text(dialogL10n.logoutDialogBody),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(dialogL10n.cancel),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(dialogL10n.logoutButton),
+            ),
+          ],
+        );
+      },
     );
     if (confirmed != true || !context.mounted) return;
 
@@ -219,12 +234,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final success = await auth.logout();
     if (!success && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(auth.errorMessage ?? 'Gagal keluar.')),
+        SnackBar(content: Text(auth.errorMessage ?? l10n.logoutFailed)),
       );
     }
   }
 
   Future<void> _deleteAccount(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => const _DeleteAccountDialog(),
@@ -239,12 +255,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     if (success) {
       messenger.showSnackBar(
-        const SnackBar(content: Text('Akun dan semua datamu sudah dihapus.')),
+        SnackBar(content: Text(l10n.accountDeletedSuccess)),
       );
     } else {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(auth.errorMessage ?? 'Gagal menghapus akun.'),
+          content: Text(auth.errorMessage ?? l10n.deleteAccountFailed),
           backgroundColor: AppColors.error,
         ),
       );
@@ -253,13 +269,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final auth = context.watch<AuthProvider>();
     final pantryProvider = maybeWatch<PantryProvider>(context);
     final mealPlanProvider = maybeWatch<MealPlanProvider>(context);
     final ingredientCount = pantryProvider?.totalCount ?? 0;
     final scheduledMealCount = mealPlanProvider?.totalCount ?? 0;
     final rawName = _editedDisplayName ?? auth.displayName;
-    final displayName = rawName.trim().isEmpty ? 'Pengguna' : rawName.trim();
+    final displayName =
+        rawName.trim().isEmpty ? l10n.defaultUserName : rawName.trim();
     final email = auth.email.trim().isEmpty ? '-' : auth.email;
     final initial = displayName[0].toUpperCase();
 
@@ -403,29 +422,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       padding: const EdgeInsets.fromLTRB(18, 24, 18, 28),
                       children: [
                         // 2 Kartu Statistik berdampingan
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _ProfileStatCard(
-                                value: '$ingredientCount',
-                                label: 'Bahan Tersedia',
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _ProfileStatCard(
+                                  value: '$ingredientCount',
+                                  label: l10n.statAvailableIngredients,
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: _ProfileStatCard(
-                                value: '$scheduledMealCount',
-                                label: 'Menu Terjadwal',
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: _ProfileStatCard(
+                                  value: '$scheduledMealCount',
+                                  label: l10n.statScheduledMeals,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 20),
 
                         // Daftar Menu Blush
                         _ProfileMenuTile(
                           icon: Icons.person_outline_rounded,
-                          label: 'Edit Profil',
+                          label: l10n.editProfileMenu,
                           onTap: auth.isLoading
                               ? null
                               : () => _openEditProfileSheet(displayName),
@@ -433,15 +455,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const SizedBox(height: 12),
                         _ProfileMenuTile(
                           icon: Icons.lock_outline_rounded,
-                          label: 'Ubah Password',
+                          label: l10n.changePasswordMenu,
                           onTap: auth.isLoading
                               ? null
                               : _openChangePasswordSheet,
                         ),
                         const SizedBox(height: 12),
                         _ProfileMenuTile(
+                          key: const Key('profile_language_tile'),
+                          icon: Icons.language_rounded,
+                          label: l10n.languageMenuLabel,
+                          trailingText: l10n.currentLanguageName,
+                          onTap: auth.isLoading
+                              ? null
+                              : () => showLanguagePickerSheet(context),
+                        ),
+                        const SizedBox(height: 12),
+                        _ProfileMenuTile(
                           icon: Icons.verified_user_outlined,
-                          label: 'Kebijakan Privasi',
+                          label: l10n.privacyPolicyMenu,
                           onTap: auth.isLoading
                               ? null
                               : () => _openUrl(
@@ -452,7 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const SizedBox(height: 12),
                         _ProfileMenuTile(
                           icon: Icons.info_outline_rounded,
-                          label: 'Tentang Aplikasi',
+                          label: l10n.aboutAppMenu,
                           onTap: auth.isLoading ? null : _openAboutDialog,
                         ),
                         const SizedBox(height: 26),
@@ -477,7 +509,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                          child: const Text('Keluar (Logout)'),
+                          child: Text(l10n.logoutMenuButton),
                         ),
                         const SizedBox(height: 14),
 
@@ -492,9 +524,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               color: AppColors.error,
                               size: 20,
                             ),
-                            label: const Text(
-                              'Hapus Akun',
-                              style: TextStyle(
+                            label: Text(
+                              l10n.deleteAccountMenuButton,
+                              style: const TextStyle(
                                 color: AppColors.error,
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -535,6 +567,7 @@ class _ProfileStatCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             value,
@@ -548,6 +581,8 @@ class _ProfileStatCard extends StatelessWidget {
           Text(
             label,
             textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: AppColors.textPrimary,
               fontSize: 12.5,
@@ -562,14 +597,17 @@ class _ProfileStatCard extends StatelessWidget {
 
 class _ProfileMenuTile extends StatelessWidget {
   const _ProfileMenuTile({
+    super.key,
     required this.icon,
     required this.label,
     required this.onTap,
+    this.trailingText,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
+  final String? trailingText;
 
   @override
   Widget build(BuildContext context) {
@@ -595,6 +633,31 @@ class _ProfileMenuTile extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailingText != null) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(
+                      color: AppColors.border,
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    trailingText!,
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
               const Icon(
                 Icons.chevron_right_rounded,
                 color: AppColors.primary,
@@ -641,6 +704,8 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -666,9 +731,9 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Edit Profil',
-                  style: TextStyle(
+                Text(
+                  l10n.editProfileMenu,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
@@ -678,13 +743,13 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                 TextFormField(
                   controller: _nameController,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Tampilan',
-                    prefixIcon: Icon(Icons.person_outline),
+                  decoration: InputDecoration(
+                    labelText: l10n.displayNameFieldLabel,
+                    prefixIcon: const Icon(Icons.person_outline),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Nama tidak boleh kosong';
+                      return l10n.displayNameRequired;
                     }
                     return null;
                   },
@@ -695,14 +760,14 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Batal'),
+                        child: Text(l10n.cancel),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _save,
-                        child: const Text('Simpan'),
+                        child: Text(l10n.save),
                       ),
                     ),
                   ],
@@ -744,6 +809,8 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -769,9 +836,9 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Ubah Password',
-                  style: TextStyle(
+                Text(
+                  l10n.changePasswordMenu,
+                  style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
@@ -783,14 +850,15 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                   obscureText: _obscure,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText: 'Password Baru',
-                    helperText:
-                        'Minimal ${AppConstants.minPasswordLength} karakter',
+                    labelText: l10n.newPasswordLabel,
+                    helperText: l10n.passwordHelperMinLength(
+                      AppConstants.minPasswordLength,
+                    ),
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       tooltip: _obscure
-                          ? 'Tampilkan password'
-                          : 'Sembunyikan password',
+                          ? l10n.showPasswordTooltip
+                          : l10n.hidePasswordTooltip,
                       icon: Icon(
                         _obscure
                             ? Icons.visibility_outlined
@@ -807,16 +875,16 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                   obscureText: _obscure,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(
-                    labelText: 'Ulangi Password Baru',
-                    prefixIcon: Icon(Icons.lock_outline),
+                  decoration: InputDecoration(
+                    labelText: l10n.repeatNewPasswordLabel,
+                    prefixIcon: const Icon(Icons.lock_outline),
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return 'Ulangi password baru kamu';
+                      return l10n.repeatNewPasswordRequired;
                     }
                     if (value != _passwordController.text) {
-                      return 'Password tidak sama';
+                      return l10n.passwordMismatchError;
                     }
                     return null;
                   },
@@ -827,14 +895,14 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Batal'),
+                        child: Text(l10n.cancel),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _submit,
-                        child: const Text('Simpan'),
+                        child: Text(l10n.save),
                       ),
                     ),
                   ],
@@ -848,7 +916,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
   }
 }
 
-/// Dialog konfirmasi hapus akun. User harus mengetik "HAPUS"
+/// Dialog konfirmasi hapus akun. User harus mengetik kata kunci konfirmasi
 /// supaya tidak terhapus karena salah tekan.
 class _DeleteAccountDialog extends StatefulWidget {
   const _DeleteAccountDialog();
@@ -858,7 +926,6 @@ class _DeleteAccountDialog extends StatefulWidget {
 }
 
 class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  static const _keyword = 'HAPUS';
   final _controller = TextEditingController();
 
   @override
@@ -869,26 +936,26 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final canDelete = _controller.text.trim() == _keyword;
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
+    final keyword = l10n.deleteConfirmKeyword;
+    final canDelete = _controller.text.trim() == keyword;
 
     return AlertDialog(
-      title: const Text('Hapus akun permanen?'),
+      title: Text(l10n.deleteAccountDialogTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Akun, daftar bahan, dan jadwal makanmu akan dihapus '
-            'dan tidak bisa dikembalikan.',
-          ),
+          Text(l10n.deleteAccountDialogWarning),
           const SizedBox(height: AppSizes.paddingM),
-          const Text('Ketik $_keyword untuk melanjutkan:'),
+          Text(l10n.deleteAccountTypeKeywordPrompt(keyword)),
           const SizedBox(height: AppSizes.paddingS),
           TextField(
             controller: _controller,
             autofocus: true,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(hintText: _keyword),
+            decoration: InputDecoration(hintText: keyword),
             onChanged: (_) => setState(() {}),
           ),
         ],
@@ -896,12 +963,12 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Batal'),
+          child: Text(l10n.cancel),
         ),
         TextButton(
           onPressed: canDelete ? () => Navigator.of(context).pop(true) : null,
           style: TextButton.styleFrom(foregroundColor: AppColors.error),
-          child: const Text('Hapus Akun'),
+          child: Text(l10n.deleteAccountMenuButton),
         ),
       ],
     );

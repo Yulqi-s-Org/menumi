@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../l10n/app_localizations.dart';
+
 /// Semua akses Supabase Auth ada di sini, supaya UI dan provider
 /// tidak memanggil Supabase secara langsung.
 class AuthService {
@@ -57,7 +59,7 @@ class AuthService {
   }) async {
     final userId = _auth.currentUser?.id;
     if (userId == null) {
-      throw const AuthException('Sesi tidak ditemukan. Silakan login ulang.');
+      throw AuthException(AppLocalizations.current.sessionExpiredError);
     }
     final cleanExt = extension.replaceAll('.', '').toLowerCase();
     final safeExt = (cleanExt == 'png' || cleanExt == 'webp') ? cleanExt : 'jpg';

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants.dart';
 import '../core/explore_catalog.dart';
 import '../core/provider_helpers.dart';
+import '../l10n/app_localizations.dart';
 import '../models/meal_plan.dart';
 import '../models/recipe.dart';
 import '../providers/recipe_provider.dart';
@@ -28,30 +29,6 @@ class AddMealPlanSheet extends StatefulWidget {
 }
 
 class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
-  static const _fullDays = [
-    'Senin',
-    'Selasa',
-    'Rabu',
-    'Kamis',
-    'Jumat',
-    'Sabtu',
-    'Minggu',
-  ];
-  static const _months = [
-    'Januari',
-    'Februari',
-    'Maret',
-    'April',
-    'Mei',
-    'Juni',
-    'Juli',
-    'Agustus',
-    'September',
-    'Oktober',
-    'November',
-    'Desember',
-  ];
-
   final _searchController = TextEditingController();
   late MealType _selectedSlot;
   late String _selectedTime;
@@ -77,9 +54,6 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
     _searchController.dispose();
     super.dispose();
   }
-
-  String _formatDateLabel(DateTime date) =>
-      '${_fullDays[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]} ${date.year}';
 
   void _onSlotChanged(MealType slot) {
     setState(() {
@@ -119,6 +93,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final recipeProvider = maybeWatch<RecipeProvider>(context);
     final allRecipes = recipeProvider?.recipes ?? const <Recipe>[];
     final combinedRecipes = widget.preselectedRecipe != null &&
@@ -160,7 +135,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Tambah Menu ${_selectedSlot.label}',
+                l10n.addMealPlanSheetTitle(l10n.mealTypeLabel(_selectedSlot)),
                 style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 19,
@@ -172,7 +147,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      _formatDateLabel(_selectedDate),
+                      l10n.formatFullDate(_selectedDate),
                       style: const TextStyle(
                         color: AppColors.textSecondary,
                         fontSize: 13,
@@ -186,7 +161,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                         visualDensity: VisualDensity.compact,
                       ),
                       icon: const Icon(Icons.edit_calendar_rounded, size: 16),
-                      label: const Text('Ubah Tanggal'),
+                      label: Text(l10n.changeDateButton),
                     ),
                 ],
               ),
@@ -199,7 +174,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(
                       child: _SlotChoiceChip(
-                        label: MealType.values[i].label,
+                        label: l10n.mealTypeLabel(MealType.values[i]),
                         selected: _selectedSlot == MealType.values[i],
                         onTap: () => _onSlotChanged(MealType.values[i]),
                       ),
@@ -210,9 +185,9 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
               const SizedBox(height: 14),
 
               // Pilihan Jam Makan
-              const Text(
-                'Pilih Jam',
-                style: TextStyle(
+              Text(
+                l10n.chooseTimeTitle,
+                style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -263,9 +238,9 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
               const SizedBox(height: 16),
 
               // Daftar Resep Supabase yang Dapat Dipilih
-              const Text(
-                'Pilih Resep',
-                style: TextStyle(
+              Text(
+                l10n.chooseRecipeTitle,
+                style: const TextStyle(
                   color: AppColors.primary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
@@ -277,7 +252,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                   controller: _searchController,
                   onChanged: (v) => setState(() => _searchQuery = v),
                   decoration: InputDecoration(
-                    hintText: 'Cari resep...',
+                    hintText: l10n.searchRecipeSheetHint,
                     prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -310,8 +285,8 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                   ),
                   child: Text(
                     combinedRecipes.isEmpty
-                        ? 'Resep belum tersedia. Pastikan koneksi internet aktif lalu muat ulang.'
-                        : 'Tidak ada resep yang cocok dengan pencarian "$_searchQuery".',
+                        ? l10n.sheetRecipesUnavailable
+                        : l10n.sheetNoMatchingRecipes(_searchQuery),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.textPrimary,
@@ -381,9 +356,9 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        recipe.cookTime == null
-                                            ? '-'
-                                            : '${recipe.cookTime} mnt',
+                                        l10n.formatCookTimeShort(
+                                          recipe.cookTime,
+                                        ),
                                         style: const TextStyle(
                                           color: AppColors.textSecondary,
                                           fontSize: 12,
@@ -414,7 +389,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Batal'),
+                      child: Text(l10n.cancel),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -423,7 +398,7 @@ class _AddMealPlanSheetState extends State<AddMealPlanSheet> {
                       onPressed: effectiveSelected == null
                           ? null
                           : () => _submit(effectiveSelected),
-                      child: const Text('Simpan'),
+                      child: Text(l10n.save),
                     ),
                   ),
                 ],

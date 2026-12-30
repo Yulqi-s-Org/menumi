@@ -4,7 +4,11 @@ import 'package:provider/provider.dart';
 
 import '../../app_router.dart';
 import '../../core/constants.dart';
+import '../../core/provider_helpers.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/locale_provider.dart';
+import '../../widgets/language_picker.dart';
 import '../../widgets/loading_button.dart';
 import '../../widgets/menumi_logo.dart';
 import 'auth_validators.dart';
@@ -41,9 +45,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (!mounted) return;
     if (!success) {
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(auth.errorMessage ?? 'Login gagal.'),
+          content: Text(auth.errorMessage ?? l10n.loginFailed),
           backgroundColor: AppColors.error,
         ),
       );
@@ -63,14 +68,15 @@ class _LoginScreenState extends State<LoginScreen> {
     final auth = context.read<AuthProvider>();
     final success = await auth.resetPassword(resetEmail);
     if (!mounted) return;
+    final l10n = AppLocalizations.of(context);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           content: Text(
             success
-                ? 'Link reset password telah dikirim ke $resetEmail.'
-                : (auth.errorMessage ?? 'Gagal mengirim email reset password.'),
+                ? l10n.resetPasswordSent(resetEmail)
+                : (auth.errorMessage ?? l10n.resetPasswordFailed),
           ),
           backgroundColor: success ? AppColors.primary : AppColors.error,
         ),
@@ -79,6 +85,8 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     final isLoading = context.watch<AuthProvider>().isLoading;
     final textTheme = Theme.of(context).textTheme;
 
@@ -91,12 +99,17 @@ class _LoginScreenState extends State<LoginScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 AppSizes.paddingL,
-                AppSizes.paddingL,
+                AppSizes.paddingS,
                 AppSizes.paddingL,
                 AppSizes.paddingL + 4,
               ),
               child: Column(
                 children: [
+                  const Align(
+                    alignment: Alignment.centerRight,
+                    child: LoginLanguagePill(),
+                  ),
+                  const SizedBox(height: AppSizes.paddingXS),
                   const MenumiLogo(size: 88),
                   const SizedBox(height: AppSizes.paddingM),
                   Text(
@@ -110,7 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: AppSizes.paddingXS),
                   Text(
-                    'Masak dari bahan yang kamu punya.',
+                    l10n.loginTagline,
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium?.copyWith(
                       color: AppColors.blush,
@@ -152,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: AppSizes.paddingL),
                         Text(
-                          'Selamat Datang',
+                          l10n.loginWelcomeTitle,
                           style: textTheme.headlineSmall?.copyWith(
                             color: AppColors.primary,
                             fontWeight: FontWeight.w700,
@@ -160,7 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: AppSizes.paddingXS),
                         Text(
-                          'Masuk untuk melanjutkan rencana makanmu.',
+                          l10n.loginWelcomeSubtitle,
                           style: textTheme.bodyMedium?.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -181,9 +194,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 keyboardType: TextInputType.emailAddress,
                                 textInputAction: TextInputAction.next,
                                 autofillHints: const [AutofillHints.email],
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  prefixIcon: Icon(Icons.email_outlined),
+                                decoration: InputDecoration(
+                                  labelText: l10n.emailLabel,
+                                  prefixIcon: const Icon(Icons.email_outlined),
                                 ),
                                 validator: AuthValidators.email,
                               ),
@@ -195,12 +208,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 autofillHints: const [AutofillHints.password],
                                 onFieldSubmitted: (_) => _submit(),
                                 decoration: InputDecoration(
-                                  labelText: 'Password',
+                                  labelText: l10n.passwordLabel,
                                   prefixIcon: const Icon(Icons.lock_outline),
                                   suffixIcon: IconButton(
                                     tooltip: _obscurePassword
-                                        ? 'Tampilkan password'
-                                        : 'Sembunyikan password',
+                                        ? l10n.showPasswordTooltip
+                                        : l10n.hidePasswordTooltip,
                                     icon: Icon(
                                       _obscurePassword
                                           ? Icons.visibility_outlined
@@ -214,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 validator: (value) =>
                                     (value == null || value.isEmpty)
-                                        ? 'Password wajib diisi'
+                                        ? l10n.validatorPasswordRequired
                                         : null,
                               ),
                               const SizedBox(height: 6),
@@ -231,9 +244,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                       vertical: 2,
                                     ),
                                   ),
-                                  child: const Text(
-                                    'Lupa password?',
-                                    style: TextStyle(fontSize: 13),
+                                  child: Text(
+                                    l10n.forgotPasswordButton,
+                                    style: const TextStyle(fontSize: 13),
                                   ),
                                 ),
                               ),
@@ -242,16 +255,17 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         const SizedBox(height: AppSizes.paddingL),
                         LoadingButton(
-                          label: 'Masuk',
+                          label: l10n.loginButton,
                           isLoading: isLoading,
                           onPressed: _submit,
                         ),
                         const SizedBox(height: AppSizes.paddingM),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              'Belum punya akun?',
+                              l10n.noAccountPrompt,
                               style: textTheme.bodyMedium?.copyWith(
                                 color: AppColors.textSecondary,
                               ),
@@ -260,7 +274,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: isLoading
                                   ? null
                                   : () => context.go(AppRoutes.register),
-                              child: const Text('Daftar'),
+                              child: Text(l10n.registerLink),
                             ),
                           ],
                         ),
@@ -309,17 +323,17 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
 
   @override
   Widget build(BuildContext context) {
+    maybeWatch<LocaleProvider>(context);
+    final l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: const Text('Reset password'),
+      title: Text(l10n.resetPasswordTitle),
       content: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Masukkan email akunmu untuk menerima link reset password.',
-            ),
+            Text(l10n.resetPasswordPrompt),
             const SizedBox(height: AppSizes.paddingM),
             TextFormField(
               controller: _emailController,
@@ -327,9 +341,9 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _submit(),
-              decoration: const InputDecoration(
-                labelText: 'Email',
-                prefixIcon: Icon(Icons.email_outlined),
+              decoration: InputDecoration(
+                labelText: l10n.emailLabel,
+                prefixIcon: const Icon(Icons.email_outlined),
               ),
               validator: AuthValidators.email,
             ),
@@ -339,11 +353,11 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
+          child: Text(l10n.cancel),
         ),
         TextButton(
           onPressed: _submit,
-          child: const Text('Kirim'),
+          child: Text(l10n.sendButton),
         ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants.dart';
 import '../core/ingredient_matcher.dart';
 import '../core/provider_helpers.dart';
+import '../l10n/app_localizations.dart';
 import '../models/pantry_item.dart';
 import '../providers/recipe_provider.dart';
 
@@ -106,6 +107,7 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
     return Padding(
@@ -132,7 +134,9 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  widget.isEditing ? 'Edit Bahan' : 'Tambah Bahan',
+                  widget.isEditing
+                      ? l10n.editIngredientTitle
+                      : l10n.addIngredientTitle,
                   style: const TextStyle(
                     color: AppColors.primary,
                     fontSize: 20,
@@ -140,9 +144,9 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
-                  'Catat bahan yang tersedia di kulkasmu.',
-                  style: TextStyle(
+                Text(
+                  l10n.ingredientFormSubtitle,
+                  style: const TextStyle(
                     color: AppColors.textSecondary,
                     fontSize: 13,
                   ),
@@ -153,14 +157,14 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                   textCapitalization: TextCapitalization.words,
                   textInputAction: TextInputAction.next,
                   onChanged: _onNameChanged,
-                  decoration: const InputDecoration(
-                    labelText: 'Nama Bahan',
-                    hintText: 'Contoh: Telur Ayam',
-                    prefixIcon: Icon(Icons.kitchen_outlined),
+                  decoration: InputDecoration(
+                    labelText: l10n.ingredientNameLabel,
+                    hintText: l10n.ingredientNameHint,
+                    prefixIcon: const Icon(Icons.kitchen_outlined),
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Nama bahan wajib diisi';
+                      return l10n.ingredientNameRequired;
                     }
                     return null;
                   },
@@ -203,19 +207,19 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                           decimal: true,
                         ),
                         textInputAction: TextInputAction.done,
-                        decoration: const InputDecoration(
-                          labelText: 'Jumlah',
-                          hintText: 'Mis. 5',
+                        decoration: InputDecoration(
+                          labelText: l10n.quantityLabel,
+                          hintText: l10n.quantityHint,
                         ),
                         validator: (value) {
                           if (value == null || value.trim().isEmpty) {
-                            return 'Wajib diisi';
+                            return l10n.quantityRequired;
                           }
                           final parsed = double.tryParse(
                             value.trim().replaceAll(',', '.'),
                           );
                           if (parsed == null || parsed <= 0) {
-                            return 'Angka > 0';
+                            return l10n.quantityMustBePositive;
                           }
                           return null;
                         },
@@ -226,12 +230,12 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                       flex: 6,
                       child: DropdownButtonFormField<String>(
                         initialValue: _selectedUnit,
-                        decoration: const InputDecoration(labelText: 'Satuan'),
+                        decoration: InputDecoration(labelText: l10n.unitLabelTitle),
                         items: AppConstants.units
                             .map(
                               (unit) => DropdownMenuItem<String>(
                                 value: unit,
-                                child: Text(unit),
+                                child: Text(l10n.unitLabel(unit)),
                               ),
                             )
                             .toList(),
@@ -247,15 +251,15 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedCategory,
-                  decoration: const InputDecoration(
-                    labelText: 'Kategori',
-                    prefixIcon: Icon(Icons.category_outlined),
+                  decoration: InputDecoration(
+                    labelText: l10n.categoryLabelTitle,
+                    prefixIcon: const Icon(Icons.category_outlined),
                   ),
                   items: AppConstants.editableIngredientCategories
                       .map(
                         (cat) => DropdownMenuItem<String>(
                           value: cat,
-                          child: Text(cat),
+                          child: Text(l10n.ingredientCategoryLabel(cat)),
                         ),
                       )
                       .toList(),
@@ -271,14 +275,14 @@ class _IngredientFormSheetState extends State<IngredientFormSheet> {
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        child: const Text('Batal'),
+                        child: Text(l10n.cancel),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: ElevatedButton(
                         onPressed: _submit,
-                        child: Text(widget.isEditing ? 'Simpan' : 'Tambah'),
+                        child: Text(widget.isEditing ? l10n.save : l10n.add),
                       ),
                     ),
                   ],
