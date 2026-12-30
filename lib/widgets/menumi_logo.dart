@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../core/constants.dart';
 import '../l10n/app_localizations.dart';
 
 /// Logo resmi Menumi yang dirender dari aset PNG (`assets/images/logo_menumi.png`).

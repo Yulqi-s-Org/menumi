@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -9,11 +8,9 @@ import '../l10n/app_localizations.dart';
 class LocaleProvider extends ChangeNotifier {
   LocaleProvider({
     Locale initialLocale = AppLocalizations.fallbackLocale,
-    Future<String?> Function()? loadSavedCode,
-    Future<void> Function(String code)? saveCode,
-  })  : _locale = _normalizeLocale(initialLocale),
-        _loadSavedCode = loadSavedCode,
-        _saveCode = saveCode {
+    this._loadSavedCode,
+    this._saveCode,
+  })  : _locale = _normalizeLocale(initialLocale) {
     AppLocalizations.setCurrentLocale(_locale);
   }
 
