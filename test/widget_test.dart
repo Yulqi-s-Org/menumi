@@ -4,15 +4,18 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:menumi/core/constants.dart';
 import 'package:menumi/core/ingredient_matcher.dart';
 import 'package:menumi/core/theme.dart';
+import 'package:menumi/l10n/app_localizations.dart';
 import 'package:menumi/models/meal_plan.dart';
 import 'package:menumi/models/pantry_item.dart';
 import 'package:menumi/models/recipe.dart';
 import 'package:menumi/models/recipe_detail_data.dart';
 import 'package:menumi/providers/auth_provider.dart';
+import 'package:menumi/providers/locale_provider.dart';
 import 'package:menumi/providers/meal_plan_provider.dart';
 import 'package:menumi/providers/pantry_provider.dart';
 import 'package:menumi/providers/recipe_provider.dart';
@@ -858,6 +861,240 @@ void main() {
         await tester.tap(find.text('Kirim'));
         await tester.pumpAndSettle();
         expect(auth.lastResetEmail, 'user@example.com');
+      },
+    );
+  });
+
+  group('Localization & Language Option', () {
+    tearDown(() {
+      AppLocalizations.setCurrentLocale(AppLocalizations.fallbackLocale);
+    });
+
+    test('LocaleProvider default ke id, fallback aman, dan persist ke storage', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = LocaleProvider();
+      expect(provider.locale, const Locale('id'));
+      expect(provider.isIndonesian, isTrue);
+
+      await provider.setLocale(const Locale('fr'));
+      expect(provider.locale, const Locale('id'));
+
+      await provider.setLocale(const Locale('en'));
+      expect(provider.locale, const Locale('en'));
+      expect(provider.isEnglish, isTrue);
+      expect(AppLocalizations.current.languageCode, 'en');
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(LocaleProvider.storageKey), 'en');
+
+      final restored = LocaleProvider();
+      await restored.loadSavedLocale();
+      expect(restored.locale, const Locale('en'));
+      expect(AppLocalizations.current.languageCode, 'en');
+    });
+
+    test('AppLocalizations menerjemahkan kategori, satuan, dan fallback locale', () {
+      final id = AppLocalizations.forLocale(const Locale('id'));
+      final en = AppLocalizations.forLocale(const Locale('en'));
+      final fallback = AppLocalizations.forLocale(const Locale('ja'));
+
+      expect(id.languageCode, 'id');
+      expect(en.languageCode, 'en');
+      expect(fallback.languageCode, 'id');
+
+      expect(id.ingredientCategoryLabel('Sayuran'), 'Sayuran');
+      expect(en.ingredientCategoryLabel('Sayuran'), 'Vegetables');
+      expect(en.unitLabel('butir'), 'pcs');
+      expect(en.mealTypeLabel(MealType.breakfast), 'Breakfast');
+    });
+
+    testWidgets(
+      'ProfileScreen mengganti bahasa ke English melalui sheet dan langsung memperbarui UI',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final auth = _FakeAuthProvider();
+        final localeProvider = LocaleProvider();
+        final pantry = PantryProvider(initialLoaded: true);
+        final mealPlans = MealPlanProvider(initialLoaded: true);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<LocaleProvider>.value(
+                value: localeProvider,
+              ),
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
+            child: Consumer<LocaleProvider>(
+              builder: (context, lp, _) {
+                return MaterialApp(
+                  theme: AppTheme.light,
+                  locale: lp.locale,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  home: const ProfileScreen(),
+                );
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Bahasa'), findsOneWidget);
+        expect(find.text('Indonesia'), findsOneWidget);
+        expect(find.text('Edit Profil'), findsOneWidget);
+
+        await tester.ensureVisible(find.byKey(const Key('profile_language_tile')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('profile_language_tile')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pilih Bahasa'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('language_option_en')));
+        await tester.pumpAndSettle();
+
+        expect(localeProvider.languageCode, 'en');
+        expect(find.text('Language'), findsOneWidget);
+        expect(find.text('English'), findsOneWidget);
+        expect(find.text('Edit Profile'), findsOneWidget);
+        expect(find.text('Available Ingredients'), findsOneWidget);
+        expect(find.text('Scheduled Meals'), findsOneWidget);
+        expect(find.text('Log Out'), findsOneWidget);
+        expect(AuthValidators.email(''), 'Email is required');
+      },
+    );
+
+    testWidgets(
+      'MainShell, HomeScreen, dan LoginScreen langsung merender bahasa Inggris tanpa overflow',
+      (tester) async {
+        await initializeDateFormatting('en_US');
+        SharedPreferences.setMockInitialValues({'menumi_language_code': 'en'});
+        final localeProvider = LocaleProvider();
+        await localeProvider.loadSavedLocale();
+
+        final auth = _FakeAuthProvider();
+        final pantry = PantryProvider(initialLoaded: true);
+        final recipes = RecipeProvider(initialRecipes: _sampleRecipes());
+        final mealPlans = MealPlanProvider(initialLoaded: true);
+
+        final router = GoRouter(
+          initialLocation: '/home',
+          routes: [
+            StatefulShellRoute.indexedStack(
+              builder: (context, state, shell) =>
+                  MainShell(navigationShell: shell),
+              branches: [
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/home',
+                      builder: (_, _) => const HomeScreen(),
+                    ),
+                  ],
+                ),
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/recipes',
+                      builder: (_, _) => const RecipesScreen(),
+                    ),
+                  ],
+                ),
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/ingredients',
+                      builder: (_, _) => const IngredientsScreen(),
+                    ),
+                  ],
+                ),
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/meal-plan',
+                      builder: (_, _) => const MealPlanScreen(),
+                    ),
+                  ],
+                ),
+                StatefulShellBranch(
+                  routes: [
+                    GoRoute(
+                      path: '/profile',
+                      builder: (_, _) => const ProfileScreen(),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<LocaleProvider>.value(
+                value: localeProvider,
+              ),
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+              ChangeNotifierProvider<PantryProvider>.value(value: pantry),
+              ChangeNotifierProvider<RecipeProvider>.value(value: recipes),
+              ChangeNotifierProvider<MealPlanProvider>.value(value: mealPlans),
+            ],
+            child: Consumer<LocaleProvider>(
+              builder: (context, lp, _) {
+                return MaterialApp.router(
+                  theme: AppTheme.light,
+                  locale: lp.locale,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  routerConfig: router,
+                  builder: (context, child) {
+                    // ignore: deprecated_member_use
+                    return MaterialUiCompatibilityBridge(child: child!);
+                  },
+                );
+              },
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Ingredients'), findsOneWidget);
+        expect(find.text('Meal Plan'), findsOneWidget);
+        expect(find.text('Profile'), findsOneWidget);
+        expect(find.text('What to Eat Today?'), findsOneWidget);
+        expect(find.text('Set Schedule'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider<LocaleProvider>.value(
+                value: localeProvider,
+              ),
+              ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ],
+            child: MaterialApp(
+              theme: AppTheme.light,
+              locale: localeProvider.locale,
+              supportedLocales: AppLocalizations.supportedLocales,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              home: const LoginScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('login_language_switcher')), findsOneWidget);
+        expect(find.text('EN'), findsOneWidget);
+        expect(find.text('Welcome Back'), findsOneWidget);
+        expect(find.text('Log In'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });
